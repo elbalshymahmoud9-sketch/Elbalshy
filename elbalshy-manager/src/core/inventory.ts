@@ -15,6 +15,10 @@ export function db() {
         supplier TEXT NOT NULL, cost INTEGER NOT NULL, created_at INTEGER NOT NULL, voided_at INTEGER);
       CREATE TABLE IF NOT EXISTS receipt_lines (receipt_id TEXT NOT NULL,
         size INTEGER NOT NULL, qty INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS sales (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL,
+        total INTEGER NOT NULL, created_at INTEGER NOT NULL, voided_at INTEGER);
+      CREATE TABLE IF NOT EXISTS sale_lines (sale_id TEXT NOT NULL, product_id TEXT NOT NULL,
+        size INTEGER NOT NULL, qty INTEGER NOT NULL, price INTEGER NOT NULL);
     `);
     return d;
   })();
@@ -51,7 +55,9 @@ export type Item = {
 
 export async function listStock(): Promise<Item[]> {
   const rows = await (await db()).getAllAsync<Omit<Item, 'sizes'> & { size: number; qty: number }>(
-    `SELECT p.id, p.model, p.color, p.category, p.price, l.size, SUM(l.qty) AS qty
+    `SELECT p.id, p.model, p.color, p.category, p.price, l.size, SUM(l.qty) - COALESCE((SELECT SUM(sl.qty) FROM sale_lines sl
+         JOIN sales s ON s.id=sl.sale_id AND s.voided_at IS NULL
+         WHERE sl.product_id=p.id AND sl.size=l.size), 0) AS qty
      FROM products p
      JOIN receipts r ON r.product_id=p.id AND r.voided_at IS NULL
      JOIN receipt_lines l ON l.receipt_id=r.id
@@ -65,8 +71,17 @@ export async function listStock(): Promise<Item[]> {
 }
 
 export async function voidLastReceipt(productId: string) {
-  await (await db()).runAsync(
-    `UPDATE receipts SET voided_at=? WHERE id=(SELECT id FROM receipts
-     WHERE product_id=? AND voided_at IS NULL ORDER BY created_at DESC LIMIT 1)`,
-    Date.now(), productId);
+  const d = await db();
+  await d.withTransactionAsync(async () => {
+    const last = await d.getFirstAsync<{ id: string }>(
+      'SELECT id FROM receipts WHERE product_id=? AND voided_at IS NULL ORDER BY created_at DESC LIMIT 1',
+      productId);
+    if (!last) return;
+    const lines = await d.getAllAsync<{ size: number; qty: number }>(
+      'SELECT size, qty FROM receipt_lines WHERE receipt_id=?', last.id);
+    const sizes = (await listStock()).find((i) => i.id === productId)?.sizes ?? [];
+    if (lines.some((l) => (sizes.find((x) => x.size === l.size)?.qty ?? 0) < l.qty))
+      throw new Error('فيه قطع اتباعت من البضاعة دي، الغي الفاتورة الأول');
+    await d.runAsync('UPDATE receipts SET voided_at=? WHERE id=?', Date.now(), last.id);
+  });
 }

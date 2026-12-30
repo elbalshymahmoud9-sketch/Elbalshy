@@ -6,7 +6,7 @@ import { sync } from '../core/sync';
 import { brand } from '../theme/brand';
 import { s } from '../theme/common';
 
-const sections = [['المبيعات'], ['المرتجعات'], ['المخزون', '/inventory'], ['الموردين', '/suppliers'],
+const sections = [['المبيعات', '/sales'], ['المرتجعات'], ['المخزون', '/inventory'], ['الموردين', '/suppliers'],
   ['العملاء'], ['التقارير'], ['الإدارة'], ['اتخاذ القرارات']] as const;
 
 export default function Dashboard() {
