@@ -69,12 +69,27 @@ async function run() {
       await mark('ev:' + e.id);
     }
   }
+  for (const x of await d.getAllAsync<any>('SELECT * FROM sales WHERE tenant_id=?', LOCAL)) {
+    if (!sent.has('s:' + x.id)) {
+      await add('sales', { id: x.id, tenant_id, total: x.total, created_at: iso(x.created_at) });
+      const items = await d.getAllAsync<any>('SELECT * FROM sale_lines WHERE sale_id=?', x.id);
+      await add('sale_lines', items.map((l) => ({ tenant_id, sale_id: x.id, product_id: l.product_id,
+        size: String(l.size), qty: l.qty, price: l.price })), 'sale_id,product_id,size');
+      await mark('s:' + x.id);
+    }
+    if (x.voided_at && !sent.has('sv:' + x.id)) {
+      await patch('sales', { voided_at: iso(x.voided_at) }, x.id);
+      await mark('sv:' + x.id);
+    }
+  }
 
   // تنزيل
   const products = await fetchAll('products', tenant_id, ['id']);
   const receipts = await fetchAll('receipts', tenant_id, ['id']);
   const lines = await fetchAll('receipt_lines', tenant_id, ['receipt_id', 'size']);
   const entries = await fetchAll('supplier_entries', tenant_id, ['id']);
+  const sales = await fetchAll('sales', tenant_id, ['id']);
+  const saleLines = await fetchAll('sale_lines', tenant_id, ['sale_id', 'product_id', 'size']);
   await d.withTransactionAsync(async () => {
     for (const p of products) {
       await d.runAsync('INSERT OR IGNORE INTO products VALUES (?,?,?,?,?,?,?)',
@@ -104,6 +119,19 @@ async function run() {
       }
       await mark('e:' + e.id);
     }
+    for (const x of sales) {
+      await d.runAsync('INSERT OR IGNORE INTO sales VALUES (?,?,?,?,?)',
+        x.id, LOCAL, x.total, ms(x.created_at), ms(x.voided_at));
+      if (x.voided_at) {
+        await d.runAsync('UPDATE sales SET voided_at=? WHERE id=?', ms(x.voided_at), x.id);
+        await mark('sv:' + x.id);
+      }
+      await mark('s:' + x.id);
+    }
+    for (const l of saleLines)
+      await d.runAsync(`INSERT INTO sale_lines SELECT ?,?,?,?,? WHERE NOT EXISTS
+        (SELECT 1 FROM sale_lines WHERE sale_id=? AND product_id=? AND size=?)`,
+        l.sale_id, l.product_id, Number(l.size), l.qty, l.price, l.sale_id, l.product_id, Number(l.size));
   });
   return true;
 }
