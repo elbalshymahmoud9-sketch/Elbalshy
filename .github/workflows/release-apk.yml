@@ -1,0 +1,21 @@
+name: Publish Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/sales-reports-stock-alerts]
+    paths: ['.github/workflows/release-apk.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          run=$(gh run list --workflow android.yml --status success -L 1 --json databaseId -q '.[0].databaseId')
+          gh run download "$run" -n elbalshy-manager-apk
+          mv app-release.apk elbalshy-manager.apk
+          gh release create "manager-$run" elbalshy-manager.apk --prerelease --target "$GITHUB_SHA" --title "Elbalshy Manager (test)" --notes "Test build"
