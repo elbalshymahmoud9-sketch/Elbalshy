@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 
 const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_KEY)
 
-type Item = { key: string; productId: string; size: string; name: string; price: number; qty: number }
+type Item = { key: string; productId: string; size: string; name: string; price: number; qty: number; code: number }
 type Line = Item & { count: number }
 
 async function all(table: string, order: string[]) {
@@ -33,47 +33,78 @@ async function loadStock(): Promise<Item[]> {
   return [...qty].filter(([, n]) => n > 0).map(([key, n]) => {
     const [productId, size] = key.split('|')
     const p = product.get(productId)
-    return { key, productId, size, name: `${p.model} - ${p.color}`, price: p.price, qty: n }
+    return { key, productId, size, code: p.code, name: `${p.model} - ${p.color}`, price: p.price, qty: n }
   }).sort((a, b) => a.name.localeCompare(b.name) || Number(a.size) - Number(b.size))
 }
 
-async function saveSale(cart: Line[]) {
-  const fresh = await loadStock()
-  for (const l of cart)
-    if ((fresh.find((i) => i.key === l.key)?.qty ?? 0) < l.count)
-      throw new Error(`${l.name} مقاس ${l.size}: الكمية مش كفاية`)
-  const me = await supabase.from('members').select('tenant_id').single()
-  if (me.error) throw new Error(me.error.message)
-  const tenant_id = me.data.tenant_id
-  const id = crypto.randomUUID()
-  const total = cart.reduce((n, l) => n + l.price * l.count, 0)
-  const head = await supabase.from('sales').insert({ id, tenant_id, total, created_at: new Date().toISOString() })
-  if (head.error) throw new Error(head.error.message)
-  const lines = await supabase.from('sale_lines').insert(cart.map((l) => ({
-    tenant_id, sale_id: id, product_id: l.productId, size: l.size, qty: l.count, price: l.price })))
-  if (lines.error) {
-    await supabase.from('sales').update({ voided_at: new Date().toISOString() }).eq('id', id)
-    throw new Error(lines.error.message)
-  }
+type Sale = { id: string; tenant_id: string; created_at: string; total: number; lines: Line[] }
+
+const read = <T,>(key: string, empty: T): T => JSON.parse(localStorage.getItem(key) ?? 'null') ?? empty
+const write = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value))
+const queue = () => read<Sale[]>('queue', [])
+
+function available(): Item[] {
+  const waiting = queue().flatMap((s) => s.lines)
+  return read<Item[]>('stock', []).map((i) => ({
+    ...i, qty: i.qty - waiting.reduce((n, l) => n + (l.key === i.key ? l.count : 0), 0),
+  })).filter((i) => i.qty > 0)
 }
 
+async function upload(sale: Sale) {
+  const { lines, ...head } = sale
+  const first = await supabase.from('sales').upsert(head, { onConflict: 'id', ignoreDuplicates: true })
+  if (first.error) throw new Error(first.error.message)
+  const second = await supabase.from('sale_lines').upsert(lines.map((l) => ({
+    tenant_id: head.tenant_id, sale_id: head.id, product_id: l.productId, size: l.size, qty: l.count, price: l.price })),
+    { onConflict: 'sale_id,product_id,size', ignoreDuplicates: true })
+  if (second.error) throw new Error(second.error.message)
+  write('stock', read<Item[]>('stock', []).map((i) => ({
+    ...i, qty: i.qty - (lines.find((l) => l.key === i.key)?.count ?? 0) })))
+  write('queue', queue().filter((s) => s.id !== head.id))
+}
+
+async function run() {
+  for (const sale of queue()) await upload(sale)
+  const me = await supabase.from('members').select('tenant_id').single()
+  if (me.error) throw new Error(me.error.message)
+  write('tenant', me.data.tenant_id)
+  write('stock', await loadStock())
+}
+
+let running: Promise<void> | null = null
+const sync = () => (running ??= run().finally(() => { running = null }))
+
 export default function App() {
-  const [signedIn, setSignedIn] = useState(false)
+  const [signedIn, setSignedIn] = useState(() => !!localStorage.getItem('tenant'))
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [items, setItems] = useState<Item[]>([])
+  const [items, setItems] = useState<Item[]>(available)
   const [cart, setCart] = useState<Line[]>([])
-  const [search, setSearch] = useState('')
+  const [code, setCode] = useState('')
   const [message, setMessage] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [waiting, setWaiting] = useState(() => queue().length)
+  const [status, setStatus] = useState('')
 
-  const refresh = () => loadStock().then(setItems).catch((e) => setMessage(e.message))
+  const show = () => { setItems(available()); setWaiting(queue().length) }
+  const refresh = () => sync()
+    .then(() => setStatus('متصل ✅'))
+    .catch((e) => setStatus('مفيش مزامنة: ' + e.message))
+    .finally(show)
 
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((_, session) => setSignedIn(!!session))
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (session) setSignedIn(true)
+      else if (event === 'SIGNED_OUT') setSignedIn(false)
+    })
     return () => data.subscription.unsubscribe()
   }, [])
-  useEffect(() => { if (signedIn) refresh() }, [signedIn])
+  useEffect(() => {
+    if (!signedIn) return
+    refresh()
+    const timer = setInterval(refresh, 30000)
+    window.addEventListener('online', refresh)
+    return () => { clearInterval(timer); window.removeEventListener('online', refresh) }
+  }, [signedIn])
 
   async function login(e: FormEvent) {
     e.preventDefault()
@@ -82,28 +113,27 @@ export default function App() {
   }
 
   function add(item: Item) {
-    if (busy) return
     const line = cart.find((l) => l.key === item.key)
     if ((line?.count ?? 0) >= item.qty) return setMessage('مفيش كمية كفاية')
     setMessage('')
     setCart(line ? cart.map((l) => (l === line ? { ...l, count: l.count + 1 } : l)) : [...cart, { ...item, count: 1 }])
   }
 
-  const remove = (line: Line) => !busy &&
+  const remove = (line: Line) =>
     setCart(cart.map((l) => (l === line ? { ...l, count: l.count - 1 } : l)).filter((l) => l.count > 0))
 
-  async function sell() {
-    setBusy(true)
-    try {
-      await saveSale(cart)
-      setCart([])
-      setMessage('تم البيع ✅')
-      await refresh()
-    } catch (e) {
-      setMessage('البيع متسجلش: ' + (e as Error).message)
-    } finally {
-      setBusy(false)
-    }
+  function sell() {
+    const tenant_id = read('tenant', '')
+    if (!tenant_id) return setMessage('لازم تتصل بالنت مرة واحدة الأول')
+    const now = available()
+    const short = cart.find((l) => (now.find((i) => i.key === l.key)?.qty ?? 0) < l.count)
+    if (short) return setMessage(`${short.name} مقاس ${short.size}: الكمية مش كفاية`)
+    const total = cart.reduce((n, l) => n + l.price * l.count, 0)
+    write('queue', [...queue(), { id: crypto.randomUUID(), tenant_id, created_at: new Date().toISOString(), total, lines: cart }])
+    setCart([])
+    setMessage('تم البيع ✅')
+    show()
+    refresh()
   }
 
   if (!signedIn)
@@ -118,16 +148,19 @@ export default function App() {
     )
 
   const total = cart.reduce((n, l) => n + l.price * l.count, 0)
+  const digits = code.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+  const found = items.filter((i) => digits !== '' && i.code === Number(digits))
   return (
     <main>
       <section>
-        <input placeholder="ابحث بالموديل أو اللون" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <input autoFocus inputMode="numeric" maxLength={5} placeholder="كود الصنف" value={code}
+          onChange={(e) => setCode(e.target.value.trim())} />
         <button onClick={refresh}>تحديث</button>
+        {code !== '' && !found.length && <p>مفيش بضاعة متاحة بالكود ده</p>}
+        {found.length > 0 && <h2>{found[0].name}، {found[0].price / 100} جنيه</h2>}
         <div className="grid">
-          {items.filter((i) => i.name.toLowerCase().includes(search.trim().toLowerCase())).map((i) => (
-            <button key={i.key} onClick={() => add(i)}>
-              {i.name}<br />مقاس {i.size} (متاح {i.qty})<br />{i.price / 100} جنيه
-            </button>
+          {found.map((i) => (
+            <button key={i.key} onClick={() => add(i)}>مقاس {i.size} (متاح {i.qty})</button>
           ))}
         </div>
       </section>
@@ -139,8 +172,10 @@ export default function App() {
           </p>
         ))}
         <h2>الإجمالي: {total / 100} جنيه</h2>
-        <button onClick={sell} disabled={busy || !cart.length}>تأكيد البيع</button>
+        <button onClick={sell} disabled={!cart.length}>تأكيد البيع</button>
         <p>{message}</p>
+        <p>{status}</p>
+        {waiting > 0 && <p>فواتير مستنية الرفع: {waiting}</p>}
       </aside>
     </main>
   )

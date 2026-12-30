@@ -96,6 +96,7 @@ async function run() {
         p.id, LOCAL, p.model, p.color, p.category, p.price ?? 0, ms(p.created_at));
       await d.runAsync('UPDATE products SET price=? WHERE id=?', p.price ?? 0, p.id);
       await mark('p:' + p.id, p.price ?? 0);
+      if (p.code) await d.runAsync('INSERT OR REPLACE INTO product_codes VALUES (?,?)', p.id, p.code);
     }
     for (const r of receipts) {
       await d.runAsync('INSERT OR IGNORE INTO receipts VALUES (?,?,?,?,?,?)',

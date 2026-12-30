@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Item, listStock, voidLastReceipt } from '../core/inventory';
 import { useSession } from '../core/session';
+import { sync } from '../core/sync';
 import { brand } from '../theme/brand';
 
 const c = brand.colors;
@@ -13,7 +14,9 @@ export default function Inventory() {
   const [search, setSearch] = useState('');
 
   const load = useCallback(() => {
-    listStock().then(setItems).catch((e) => Alert.alert('خطأ', String(e)));
+    const show = () => listStock().then(setItems).catch((e) => Alert.alert('خطأ', String(e)));
+    show();
+    sync().then(show).catch(() => {});
   }, []);
   useFocusEffect(load);
 
@@ -40,6 +43,7 @@ export default function Inventory() {
       {shown.map((i) => (
         <Pressable key={i.id} style={s.row} onLongPress={() => cancel(i)}>
           <Text style={s.name}>{i.model} - {i.color}</Text>
+          <Text style={s.name}>الكود: {i.code ?? 'بعد المزامنة'}</Text>
           <Text style={s.muted}>{i.category}، سعر البيع {i.price / 100} جنيه</Text>
           <Text style={s.muted}>الإجمالي: {i.sizes.reduce((n, x) => n + x.qty, 0)} قطعة</Text>
           <Text style={s.sizes}>{i.sizes.map((x) => `مقاس ${x.size}: ${x.qty}`).join('\n')}</Text>
