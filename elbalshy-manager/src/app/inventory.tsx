@@ -1,0 +1,63 @@
+import { Redirect, router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Item, listStock, voidLastReceipt } from '../core/inventory';
+import { useSession } from '../core/session';
+import { brand } from '../theme/brand';
+
+const c = brand.colors;
+
+export default function Inventory() {
+  const { unlocked } = useSession();
+  const [items, setItems] = useState<Item[]>([]);
+  const [search, setSearch] = useState('');
+
+  const load = useCallback(() => {
+    listStock().then(setItems).catch((e) => Alert.alert('خطأ', String(e)));
+  }, []);
+  useFocusEffect(load);
+
+  if (!unlocked) return <Redirect href="/" />;
+
+  const shown = items.filter((i) => `${i.model} ${i.color}`.toLowerCase().includes(search.trim().toLowerCase()));
+
+  const cancel = (i: Item) =>
+    Alert.alert('إلغاء آخر تسجيل؟', `${i.model} ${i.color}`, [
+      { text: 'رجوع' },
+      { text: 'إلغاء التسجيل', style: 'destructive',
+        onPress: () => voidLastReceipt(i.id).then(load).catch((e) => Alert.alert('خطأ', String(e))) },
+    ]);
+
+  return (
+    <ScrollView style={s.screen} contentContainerStyle={s.content}>
+      <Text style={s.title}>المخزون</Text>
+      <Pressable style={s.button} onPress={() => router.push('/add-stock')}>
+        <Text style={s.buttonText}>إضافة بضاعة</Text>
+      </Pressable>
+      <TextInput style={s.search} value={search} onChangeText={setSearch}
+        placeholder="ابحث بالموديل أو اللون" placeholderTextColor={c.muted} />
+      {shown.length === 0 && <Text style={s.muted}>مفيش بضاعة لعرضها</Text>}
+      {shown.map((i) => (
+        <Pressable key={i.id} style={s.row} onLongPress={() => cancel(i)}>
+          <Text style={s.name}>{i.model} - {i.color}</Text>
+          <Text style={s.muted}>{i.category}، سعر البيع {i.price / 100} جنيه</Text>
+          <Text style={s.muted}>الإجمالي: {i.sizes.reduce((n, x) => n + x.qty, 0)} قطعة</Text>
+          <Text style={s.sizes}>{i.sizes.map((x) => `مقاس ${x.size}: ${x.qty}`).join('\n')}</Text>
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
+}
+
+const s = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: c.background },
+  content: { padding: 24, paddingTop: 70, paddingBottom: 60, gap: 12 },
+  title: { fontSize: 30, color: c.text, textAlign: 'center' },
+  button: { backgroundColor: c.primary, borderRadius: 30, padding: 15, alignItems: 'center' },
+  buttonText: { color: c.background, fontSize: 17 },
+  search: { borderBottomWidth: 1, borderColor: c.primary, padding: 10, textAlign: 'center', color: c.text },
+  row: { backgroundColor: c.soft, borderRadius: 16, padding: 16, alignItems: 'center', gap: 4 },
+  name: { fontSize: 19, color: c.text },
+  muted: { color: c.muted, textAlign: 'center' },
+  sizes: { color: c.text, textAlign: 'center', lineHeight: 22 },
+});
