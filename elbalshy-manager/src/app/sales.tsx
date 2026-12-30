@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { buckets, Period, periods, previousCutoff, totals } from '../core/periods';
 import { Sale, salesSince, voidSale } from '../core/sales';
+import { isOwner } from '../core/role';
 import { useSession } from '../core/session';
 import { sync } from '../core/sync';
 import { brand } from '../theme/brand';
@@ -80,7 +81,7 @@ export default function Sales() {
       </ScrollView>
       <Pressable onPress={load}><Text style={s.muted}>{status}</Text></Pressable>
       {shown.slice(0, 50).map((x) => (
-        <Pressable key={x.id} style={s.card} onLongPress={() => cancel(x)}>
+        <Pressable key={x.id} style={s.card} onLongPress={() => isOwner() && cancel(x)}>
           <Text style={s.big}>{x.total / 100} جنيه</Text>
           <Text style={s.muted}>{x.pieces} قطعة، {new Date(x.created_at).toLocaleString('en-GB')}</Text>
         </Pressable>

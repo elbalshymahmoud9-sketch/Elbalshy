@@ -37,7 +37,15 @@ async function loadStock(): Promise<Item[]> {
   }).sort((a, b) => a.name.localeCompare(b.name) || Number(a.size) - Number(b.size))
 }
 
-type Sale = { id: string; tenant_id: string; created_at: string; total: number; lines: Line[] }
+type Customer = { name: string; phone: string }
+type Sale = { id: string; tenant_id: string; created_at: string; total: number; invoice_no: string; lines: Line[]; customer?: Customer }
+
+// رسائل شكر جاهزة، بتتغير مع كل فاتورة
+const thanks = [
+  'شكرًا لزيارتك، نورتنا ومستنيينك دايمًا',
+  'مبروك عليك، يا رب تتبسط بيها وتشوفنا تاني قريب',
+  'سعدنا بزيارتك، ثقتك فينا تهمنا',
+]
 
 // لو قاعدة البيانات اتغيرت، امسح النسخة المحلية القديمة
 if (localStorage.getItem('db') !== import.meta.env.VITE_SUPABASE_URL) {
@@ -57,13 +65,17 @@ function available(): Item[] {
 }
 
 async function upload(sale: Sale) {
-  const { lines, ...head } = sale
+  const { lines, customer, ...head } = sale
   const first = await supabase.from('sales').upsert(head, { onConflict: 'id', ignoreDuplicates: true })
   if (first.error) throw new Error(first.error.message)
   const second = await supabase.from('sale_lines').upsert(lines.map((l) => ({
     tenant_id: head.tenant_id, sale_id: head.id, product_id: l.productId, size: l.size, qty: l.count, price: l.price })),
     { onConflict: 'sale_id,product_id,size', ignoreDuplicates: true })
   if (second.error) throw new Error(second.error.message)
+  if (customer?.phone) {
+    const third = await supabase.rpc('record_sale_customer', { p_sale: head.id, p_name: customer.name, p_phone: customer.phone })
+    if (third.error) throw new Error(third.error.message)
+  }
   write('stock', read<Item[]>('stock', []).map((i) => ({
     ...i, qty: i.qty - (lines.find((l) => l.key === i.key)?.count ?? 0) })))
   write('queue', queue().filter((s) => s.id !== head.id))
@@ -80,6 +92,8 @@ async function run() {
 let running: Promise<void> | null = null
 const sync = () => (running ??= run().finally(() => { running = null }))
 
+const latin = (v: string) => v.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+
 export default function App() {
   const [signedIn, setSignedIn] = useState(() => !!localStorage.getItem('tenant'))
   const [email, setEmail] = useState('')
@@ -90,6 +104,9 @@ export default function App() {
   const [message, setMessage] = useState('')
   const [waiting, setWaiting] = useState(() => queue().length)
   const [status, setStatus] = useState('')
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [invoice, setInvoice] = useState<Sale | null>(null)
 
   const show = () => { setItems(available()); setWaiting(queue().length) }
   const refresh = () => sync()
@@ -135,8 +152,20 @@ export default function App() {
     const short = cart.find((l) => (now.find((i) => i.key === l.key)?.qty ?? 0) < l.count)
     if (short) return setMessage(`${short.name} مقاس ${short.size}: الكمية مش كفاية`)
     const total = cart.reduce((n, l) => n + l.price * l.count, 0)
-    write('queue', [...queue(), { id: crypto.randomUUID(), tenant_id, created_at: new Date().toISOString(), total, lines: cart }])
+    const mobile = latin(phone).replace(/\D/g, '')
+    if (phone.trim() && mobile.length < 10) return setMessage('رقم التليفون ناقص')
+    const now_ = new Date(), two = (n: number) => String(n).padStart(2, '0')
+    const id = crypto.randomUUID()
+    const sale: Sale = {
+      id, tenant_id, created_at: now_.toISOString(), total, lines: cart,
+      invoice_no: `${String(now_.getFullYear()).slice(2)}${two(now_.getMonth() + 1)}${two(now_.getDate())}-${id.slice(0, 4).toUpperCase()}`,
+      customer: mobile ? { name: name.trim(), phone: mobile } : undefined,
+    }
+    write('queue', [...queue(), sale])
+    setInvoice(sale)
     setCart([])
+    setName('')
+    setPhone('')
     setMessage('تم البيع ✅')
     show()
     refresh()
@@ -154,7 +183,7 @@ export default function App() {
     )
 
   const total = cart.reduce((n, l) => n + l.price * l.count, 0)
-  const digits = code.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+  const digits = latin(code)
   const found = items.filter((i) => digits !== '' && i.code === Number(digits))
   return (
     <main>
@@ -178,11 +207,30 @@ export default function App() {
           </p>
         ))}
         <h2>الإجمالي: {total / 100} جنيه</h2>
+        <input placeholder="اسم العميل" value={name} onChange={(e) => setName(e.target.value)} />
+        <input inputMode="tel" placeholder="تليفون العميل" value={phone} onChange={(e) => setPhone(e.target.value)} />
         <button onClick={sell} disabled={!cart.length}>تأكيد البيع</button>
         <p>{message}</p>
         <p>{status}</p>
         {waiting > 0 && <p>فواتير مستنية الرفع: {waiting}</p>}
+        {invoice && <button onClick={() => window.print()}>طباعة فاتورة {invoice.invoice_no}</button>}
       </aside>
+      {invoice && (
+        <div className="invoice" dir="rtl">
+          <h2>Elbalshy</h2>
+          <p>فاتورة رقم {invoice.invoice_no}</p>
+          <p>{new Date(invoice.created_at).toLocaleString('en-GB')}</p>
+          {invoice.customer && <p>العميل: {invoice.customer.name} {invoice.customer.phone}</p>}
+          <hr />
+          {invoice.lines.map((l) => (
+            <p key={l.key}>{l.name}، مقاس {l.size} × {l.count} = {(l.price * l.count) / 100}</p>
+          ))}
+          <h3>الإجمالي: {invoice.total / 100} جنيه</h3>
+          <hr />
+          <p>البضاعة المباعة ترد وتستبدل خلال ١٤ يوم، وخلال ٣٠ يوم لعيوب الصناعة</p>
+          <p>{thanks[parseInt(invoice.id.slice(0, 4), 16) % thanks.length]}</p>
+        </div>
+      )}
     </main>
   )
 }

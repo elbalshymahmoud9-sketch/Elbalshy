@@ -2,6 +2,7 @@ import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
 import { addStock } from '../core/inventory';
+import { isOwner } from '../core/role';
 import { useSession } from '../core/session';
 import { brand } from '../theme/brand';
 
@@ -15,7 +16,7 @@ export default function AddStock() {
   const [category, setCategory] = useState('');
   const [qty, setQty] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
-  if (!unlocked) return <Redirect href="/" />;
+  if (!unlocked || !isOwner()) return <Redirect href="/" />;
 
   const from = num(f.from), to = num(f.to);
   const sizes = Number.isInteger(from) && Number.isInteger(to) && from >= 15 && to <= 50 && to >= from

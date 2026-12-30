@@ -4,6 +4,8 @@ on:
   push:
     branches: [feature/sales-reports-stock-alerts]
     paths: ['elbalshy-manager/**', '.github/workflows/android.yml']
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -28,3 +30,8 @@ jobs:
           name: elbalshy-manager-apk
           path: elbalshy-manager/android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+      - run: |
+          cp android/app/build/outputs/apk/release/app-release.apk elbalshy-manager.apk
+          gh release create "manager-${{ github.run_number }}" elbalshy-manager.apk --prerelease --target "$GITHUB_SHA" --title "Elbalshy Manager ${{ github.run_number }}" --notes "Test build"
+        env:
+          GH_TOKEN: ${{ github.token }}

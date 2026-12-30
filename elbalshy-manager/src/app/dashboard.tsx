@@ -1,13 +1,22 @@
 import { Redirect, router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, Text } from 'react-native';
+import { getRole, Role } from '../core/role';
 import { useSession } from '../core/session';
 import { sync } from '../core/sync';
 import { brand } from '../theme/brand';
 import { s } from '../theme/common';
 
-const sections = [['المبيعات', '/sales'], ['المرتجعات'], ['المخزون', '/inventory'], ['الموردين', '/suppliers'],
-  ['العملاء'], ['التقارير'], ['الإدارة'], ['اتخاذ القرارات']] as const;
+const sections: { name: string; path?: '/sales' | '/inventory' | '/suppliers' | '/customers'; roles: Role[] }[] = [
+  { name: 'المبيعات', path: '/sales', roles: ['owner', 'department', 'cashier'] },
+  { name: 'المرتجعات', roles: ['owner'] },
+  { name: 'المخزون', path: '/inventory', roles: ['owner', 'department', 'cashier'] },
+  { name: 'الموردين', path: '/suppliers', roles: ['owner', 'department'] },
+  { name: 'العملاء', path: '/customers', roles: ['owner', 'support'] },
+  { name: 'التقارير', roles: ['owner'] },
+  { name: 'الإدارة', roles: ['owner'] },
+  { name: 'اتخاذ القرارات', roles: ['owner'] },
+];
 
 export default function Dashboard() {
   const { unlocked, setUnlocked } = useSession();
@@ -29,7 +38,7 @@ export default function Dashboard() {
       <Pressable onPress={() => (status.startsWith('اضغط') ? router.push('/link') : refresh())}>
         <Text style={s.muted}>{status}</Text>
       </Pressable>
-      {sections.map(([name, path]) => (
+      {sections.filter((x) => x.roles.includes(getRole())).map(({ name, path }) => (
         <Pressable key={name} style={s.card} onPress={() => path && router.push(path)}>
           <Text style={s.big}>{name}</Text>
           {!path && <Text style={s.muted}>قريبًا</Text>}

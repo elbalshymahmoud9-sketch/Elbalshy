@@ -6,3 +6,10 @@ button:disabled { opacity: .5; }
 main { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; padding: 16px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 aside { background: #f6e6e6; border-radius: 16px; padding: 16px; }
+
+.invoice { display: none; }
+@media print {
+  body * { visibility: hidden; }
+  .invoice, .invoice * { visibility: visible; }
+  .invoice { display: block; position: absolute; top: 0; right: 0; width: 72mm; text-align: center; color: #000; }
+}

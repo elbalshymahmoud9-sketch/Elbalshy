@@ -2,6 +2,7 @@ import { Redirect, router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Item, listStock, voidLastReceipt } from '../core/inventory';
+import { isOwner } from '../core/role';
 import { useSession } from '../core/session';
 import { sync } from '../core/sync';
 import { brand } from '../theme/brand';
@@ -45,9 +46,11 @@ export default function Inventory() {
   return (
     <ScrollView style={s.screen} contentContainerStyle={s.content}>
       <Text style={s.title}>المخزون</Text>
-      <Pressable style={s.button} onPress={() => router.push('/add-stock')}>
-        <Text style={s.buttonText}>إضافة بضاعة</Text>
-      </Pressable>
+      {isOwner() && (
+        <Pressable style={s.button} onPress={() => router.push('/add-stock')}>
+          <Text style={s.buttonText}>إضافة بضاعة</Text>
+        </Pressable>
+      )}
       {categories.map((x) => (
         <View key={x.name}>
           <Text style={s.muted}>{x.name}: {x.qty} قطعة</Text>
@@ -59,7 +62,7 @@ export default function Inventory() {
         placeholder="ابحث بالموديل أو اللون" placeholderTextColor={c.muted} />
       {shown.length === 0 && <Text style={s.muted}>مفيش بضاعة لعرضها</Text>}
       {shown.map((i) => (
-        <Pressable key={i.id} style={s.row} onLongPress={() => cancel(i)}>
+        <Pressable key={i.id} style={s.row} onLongPress={() => isOwner() && cancel(i)}>
           <Text style={s.name}>{i.model} - {i.color}</Text>
           <Text style={s.name}>الكود: {i.code ?? 'بعد المزامنة'}</Text>
           <Text style={s.muted}>{i.category}، سعر البيع {i.price / 100} جنيه</Text>

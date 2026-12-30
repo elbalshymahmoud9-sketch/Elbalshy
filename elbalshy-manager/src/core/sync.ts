@@ -1,3 +1,4 @@
+import { setRole } from './role';
 import { supabase } from './supabase';
 import { open } from './suppliers';
 
@@ -24,7 +25,8 @@ async function fetchAll(table: string, tenant: string, order: string[]) {
 async function run() {
   const { data: auth } = await supabase.auth.getSession();
   if (!auth.session) return false;
-  const { data: me } = ok(await supabase.from('members').select('tenant_id').single());
+  const { data: me } = ok(await supabase.from('members').select('tenant_id, role').single());
+  setRole(me!.role);
   const tenant_id: string = me!.tenant_id;
 
   const d = await open();
