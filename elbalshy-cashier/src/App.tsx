@@ -39,6 +39,12 @@ async function loadStock(): Promise<Item[]> {
 
 type Sale = { id: string; tenant_id: string; created_at: string; total: number; lines: Line[] }
 
+// لو قاعدة البيانات اتغيرت، امسح النسخة المحلية القديمة
+if (localStorage.getItem('db') !== import.meta.env.VITE_SUPABASE_URL) {
+  for (const key of ['tenant', 'stock', 'queue']) localStorage.removeItem(key)
+  localStorage.setItem('db', import.meta.env.VITE_SUPABASE_URL)
+}
+
 const read = <T,>(key: string, empty: T): T => JSON.parse(localStorage.getItem(key) ?? 'null') ?? empty
 const write = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value))
 const queue = () => read<Sale[]>('queue', [])

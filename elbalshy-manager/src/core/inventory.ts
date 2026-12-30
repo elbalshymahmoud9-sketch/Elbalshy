@@ -6,7 +6,7 @@ let ready: Promise<SQLite.SQLiteDatabase> | null = null;
 
 export function db() {
   ready ??= (async () => {
-    const d = await SQLite.openDatabaseAsync('elbalshy.db');
+    const d = await SQLite.openDatabaseAsync('elbalshy-v2.db');
     await d.execAsync(`
       CREATE TABLE IF NOT EXISTS products (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL,
         model TEXT NOT NULL, color TEXT NOT NULL, category TEXT NOT NULL,
