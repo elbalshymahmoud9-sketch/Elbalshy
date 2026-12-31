@@ -15,6 +15,7 @@ const sections = [
   { name: 'الموردين', icon: '🚚', path: '/suppliers', roles: ['owner', 'department'] },
   { name: 'العملاء', icon: '👥', path: '/customers', roles: ['owner', 'support'] },
   { name: 'الموظفين', icon: '🪪', path: '/employees', roles: ['owner'] },
+  { name: 'التقارير', icon: '📊', path: '/reports', roles: ['owner'] },
   { name: 'القرارات', icon: '💡', path: '/decisions', roles: ['owner'] },
 ] as const;
 

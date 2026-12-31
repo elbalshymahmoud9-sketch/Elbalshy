@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import JsBarcode from 'jsbarcode'
+import AddStock, { type Label } from './AddStock'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 
 const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_KEY)
@@ -119,7 +120,7 @@ export default function App() {
   const [phone, setPhone] = useState('')
   const [invoice, setInvoice] = useState<Sale | null>(null)
   const [number, setNumber] = useState('')
-  const [labels, setLabels] = useState<{ item: Item; count: number } | null>(null)
+  const [labels, setLabels] = useState<Label[] | null>(null)
   const [reason, setReason] = useState('')
   const [sold, setSold] = useState<Sold[]>([])
 
@@ -243,12 +244,13 @@ export default function App() {
         {found.length > 0 && (
           <div className="grid">
             {found.map((i) => (
-              <button key={i.key} onClick={() => setLabels({ item: i, count: i.qty })}>
+              <button key={i.key} onClick={() => setLabels([{ name: i.name, size: i.size, code: i.code, price: i.price, count: i.qty }])}>
                 طباعة {i.qty} باركود مقاس {i.size}
               </button>
             ))}
           </div>
         )}
+        <AddStock supabase={supabase} onSaved={(list) => { setLabels(list); refresh() }} />
         <h2>مرتجع</h2>
         <input placeholder="رقم الفاتورة" value={number} onChange={(e) => setNumber(e.target.value)} />
         <button onClick={findInvoice}>بحث</button>
@@ -279,13 +281,13 @@ export default function App() {
       </aside>
       {labels && (
         <div className="invoice" dir="rtl">
-          {Array.from({ length: labels.count }, (_, i) => (
-            <div key={i} className="label">
-              <div>{labels.item.name}، مقاس {labels.item.size}</div>
-              <Barcode code={labels.item.code} />
-              <div>{labels.item.price / 100} جنيه</div>
+          {labels.flatMap((l) => Array.from({ length: l.count }, (_, i) => (
+            <div key={`${l.size}-${i}`} className="label">
+              <div>{l.name}، مقاس {l.size}</div>
+              <Barcode code={l.code} />
+              <div>{l.price / 100} جنيه</div>
             </div>
-          ))}
+          )))}
         </div>
       )}
       {invoice && !labels && (
