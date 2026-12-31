@@ -8,14 +8,13 @@ import { newerApk } from '../core/update';
 import { brand } from '../theme/brand';
 import { s } from '../theme/common';
 
-const sections: { name: string; path?: '/sales' | '/inventory' | '/suppliers' | '/customers' | '/decisions'; roles: Role[] }[] = [
+const sections: { name: string; path?: '/sales' | '/inventory' | '/suppliers' | '/customers' | '/decisions' | '/employees'; roles: Role[] }[] = [
   { name: 'المبيعات', path: '/sales', roles: ['owner', 'department', 'cashier'] },
-  { name: 'المرتجعات', roles: ['owner'] },
   { name: 'المخزون', path: '/inventory', roles: ['owner', 'department', 'cashier'] },
   { name: 'الموردين', path: '/suppliers', roles: ['owner', 'department'] },
   { name: 'العملاء', path: '/customers', roles: ['owner', 'support'] },
   { name: 'التقارير', roles: ['owner'] },
-  { name: 'الإدارة', roles: ['owner'] },
+  { name: 'الموظفين', path: '/employees', roles: ['owner'] },
   { name: 'اتخاذ القرارات', path: '/decisions', roles: ['owner'] },
 ];
 

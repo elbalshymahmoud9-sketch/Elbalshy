@@ -92,7 +92,11 @@ async function run() {
   const entries = await fetchAll('supplier_entries', tenant_id, ['id']);
   const sales = await fetchAll('sales', tenant_id, ['id']);
   const saleLines = await fetchAll('sale_lines', tenant_id, ['sale_id', 'product_id', 'size']);
+  const returns = await fetchAll('returns', tenant_id, ['id']);
   await d.withTransactionAsync(async () => {
+    for (const r of returns)
+      await d.runAsync('INSERT OR IGNORE INTO returns VALUES (?,?,?,?,?,?,?)',
+        r.id, r.sale_id, r.product_id, Number(r.size), r.qty, r.refund, ms(r.created_at));
     for (const p of products) {
       await d.runAsync('INSERT OR IGNORE INTO products VALUES (?,?,?,?,?,?,?)',
         p.id, LOCAL, p.model, p.color, p.category, p.price ?? 0, ms(p.created_at));

@@ -19,6 +19,8 @@ export function db() {
         total INTEGER NOT NULL, created_at INTEGER NOT NULL, voided_at INTEGER);
       CREATE TABLE IF NOT EXISTS sale_lines (sale_id TEXT NOT NULL, product_id TEXT NOT NULL,
         size INTEGER NOT NULL, qty INTEGER NOT NULL, price INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS returns (id TEXT PRIMARY KEY, sale_id TEXT NOT NULL, product_id TEXT NOT NULL,
+        size INTEGER NOT NULL, qty INTEGER NOT NULL, refund INTEGER NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS product_codes (product_id TEXT PRIMARY KEY, code INTEGER NOT NULL);
     `);
     return d;
@@ -58,7 +60,9 @@ export async function listStock(): Promise<Item[]> {
   const rows = await (await db()).getAllAsync<Omit<Item, 'sizes'> & { size: number; qty: number }>(
     `SELECT p.id, p.model, p.color, p.category, p.price, (SELECT code FROM product_codes c WHERE c.product_id=p.id) AS code, l.size, SUM(l.qty) - COALESCE((SELECT SUM(sl.qty) FROM sale_lines sl
          JOIN sales s ON s.id=sl.sale_id AND s.voided_at IS NULL
-         WHERE sl.product_id=p.id AND sl.size=l.size), 0) AS qty
+         WHERE sl.product_id=p.id AND sl.size=l.size), 0)
+         + COALESCE((SELECT SUM(rt.qty) FROM returns rt JOIN sales s2 ON s2.id=rt.sale_id AND s2.voided_at IS NULL
+         WHERE rt.product_id=p.id AND rt.size=l.size), 0) AS qty
      FROM products p
      JOIN receipts r ON r.product_id=p.id AND r.voided_at IS NULL
      JOIN receipt_lines l ON l.receipt_id=r.id

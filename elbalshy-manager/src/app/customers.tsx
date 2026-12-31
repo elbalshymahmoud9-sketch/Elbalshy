@@ -16,9 +16,12 @@ export default function Customers() {
   const { unlocked } = useSession();
   const [list, setList] = useState<Customer[]>([]);
   const [search, setSearch] = useState('');
+  const [reasons, setReasons] = useState<{ customer_id: string; reason: string }[]>([]);
   const [status, setStatus] = useState('جاري التحميل...');
 
   useFocusEffect(useCallback(() => {
+    supabase.from('returns').select('customer_id, reason').not('customer_id', 'is', null)
+      .order('created_at', { ascending: false }).limit(1000).then(({ data }) => setReasons(data ?? []));
     supabase.from('customers').select('*').order('last_visit', { ascending: false }).limit(1000)
       .then(({ data, error }) => {
         if (error || !data) return setStatus('محتاج إنترنت وربط الموبايل بالمحل');
@@ -44,6 +47,9 @@ export default function Customers() {
             <Text style={s.muted}>{x.phone} (اضغط للاتصال)</Text>
             <Text style={s.muted}>{x.visits >= 3 ? '⭐ عميل مميز، ' : ''}{x.visits} زيارة</Text>
             {days > AWAY_DAYS && <Text style={[s.muted, { color: brand.colors.error }]}>بقاله {days} يوم ما زارش المحل</Text>}
+            {reasons.filter((r) => r.customer_id === x.id).map((r, i) => (
+              <Text key={i} style={s.muted}>رجّع: {r.reason}</Text>
+            ))}
           </Pressable>
         );
       })}

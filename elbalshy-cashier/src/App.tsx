@@ -19,9 +19,10 @@ async function all(table: string, order: string[]) {
 }
 
 async function loadStock(): Promise<Item[]> {
-  const [products, receipts, received, sales, sold] = await Promise.all([
+  const [products, receipts, received, sales, sold, returned] = await Promise.all([
     all('products', ['id']), all('receipts', ['id']), all('receipt_lines', ['receipt_id', 'size']),
     all('sales', ['id']), all('sale_lines', ['sale_id', 'product_id', 'size']),
+    all('returns', ['id']),
   ])
   const receipt = new Map(receipts.filter((r) => !r.voided_at).map((r) => [r.id, r.product_id]))
   const sale = new Set(sales.filter((s) => !s.voided_at).map((s) => s.id))
@@ -29,6 +30,7 @@ async function loadStock(): Promise<Item[]> {
   const move = (key: string, n: number) => qty.set(key, (qty.get(key) ?? 0) + n)
   for (const l of received) if (receipt.has(l.receipt_id)) move(`${receipt.get(l.receipt_id)}|${l.size}`, l.qty)
   for (const l of sold) if (sale.has(l.sale_id)) move(`${l.product_id}|${l.size}`, -l.qty)
+  for (const r of returned) if (sale.has(r.sale_id)) move(`${r.product_id}|${r.size}`, r.qty)
   const product = new Map(products.map((p) => [p.id, p]))
   return [...qty].filter(([, n]) => n > 0).map(([key, n]) => {
     const [productId, size] = key.split('|')
@@ -37,6 +39,7 @@ async function loadStock(): Promise<Item[]> {
   }).sort((a, b) => a.name.localeCompare(b.name) || Number(a.size) - Number(b.size))
 }
 
+type Sold = { product_id: string; size: string; qty: number; name: string }
 type Customer = { name: string; phone: string }
 type Sale = { id: string; tenant_id: string; created_at: string; total: number; invoice_no: string; lines: Line[]; customer?: Customer }
 
@@ -107,6 +110,9 @@ export default function App() {
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [invoice, setInvoice] = useState<Sale | null>(null)
+  const [number, setNumber] = useState('')
+  const [reason, setReason] = useState('')
+  const [sold, setSold] = useState<Sold[]>([])
 
   const show = () => { setItems(available()); setWaiting(queue().length) }
   const refresh = () => sync()
@@ -133,6 +139,26 @@ export default function App() {
     e.preventDefault()
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
     setMessage(error ? error.message : '')
+  }
+
+  async function findInvoice() {
+    const found = await supabase.from('sales').select('id, invoice_no').eq('invoice_no', latin(number).trim().toUpperCase())
+      .is('voided_at', null).maybeSingle()
+    if (found.error || !found.data) { setSold([]); return setMessage(found.error ? 'المرتجع محتاج إنترنت' : 'مفيش فاتورة بالرقم ده') }
+    const lines = await supabase.from('sale_lines').select('product_id, size, qty, products(model, color)').eq('sale_id', found.data.id)
+    if (lines.error) return setMessage(lines.error.message)
+    setMessage('')
+    setSold(lines.data.map((l: any) => ({ product_id: l.product_id, size: l.size, qty: l.qty, name: `${l.products.model} - ${l.products.color}` })))
+  }
+
+  async function giveBack(line: Sold, defect: boolean) {
+    const { data, error } = await supabase.rpc('record_return', { p_invoice: latin(number), p_product: line.product_id,
+      p_size: line.size, p_qty: 1, p_reason: reason, p_defect: defect })
+    if (error) return setMessage(error.message)
+    setMessage(`تم المرتجع، رجّع للعميل ${data / 100} جنيه`)
+    setSold([])
+    setReason('')
+    refresh()
   }
 
   function add(item: Item) {
@@ -198,6 +224,17 @@ export default function App() {
             <button key={i.key} onClick={() => add(i)}>مقاس {i.size} (متاح {i.qty})</button>
           ))}
         </div>
+        <h2>مرتجع</h2>
+        <input placeholder="رقم الفاتورة" value={number} onChange={(e) => setNumber(e.target.value)} />
+        <button onClick={findInvoice}>بحث</button>
+        {sold.length > 0 && <input placeholder="سبب الاسترجاع" value={reason} onChange={(e) => setReason(e.target.value)} />}
+        {sold.map((l) => (
+          <p key={l.product_id + l.size}>
+            {l.name}، مقاس {l.size} (اتباع {l.qty}){' '}
+            <button onClick={() => giveBack(l, false)}>رجّع قطعة</button>{' '}
+            <button onClick={() => giveBack(l, true)}>عيب صناعة</button>
+          </p>
+        ))}
       </section>
       <aside>
         <h2>الفاتورة</h2>
