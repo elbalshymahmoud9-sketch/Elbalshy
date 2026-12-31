@@ -51,6 +51,22 @@ export async function addStock(s: NewStock) {
   });
 }
 
+// كمية جديدة من صنف متسجل، بكوده. المورد الفاضي يعني بضاعة قديمة مش محسوبة على حد.
+export async function addToProduct(code: number, supplier: string, lines: NewStock['lines']) {
+  const d = await db();
+  const found = await d.getFirstAsync<{ product_id: string }>('SELECT product_id FROM product_codes WHERE code=?', code);
+  if (!found) throw new Error('مفيش صنف بالكود ده. اعمل مزامنة من الرئيسية وجرب تاني');
+  await d.withTransactionAsync(async () => {
+    const last = await d.getFirstAsync<{ cost: number }>(
+      'SELECT cost FROM receipts WHERE product_id=? AND voided_at IS NULL ORDER BY created_at DESC LIMIT 1', found.product_id);
+    const receipt = Crypto.randomUUID();
+    await d.runAsync('INSERT INTO receipts VALUES (?,?,?,?,?,NULL)',
+      receipt, found.product_id, supplier, last?.cost ?? 0, Date.now());
+    for (const l of lines)
+      await d.runAsync('INSERT INTO receipt_lines VALUES (?,?,?)', receipt, l.size, l.qty);
+  });
+}
+
 export type Item = {
   id: string; model: string; color: string; category: string; price: number; code: number | null;
   sizes: { size: number; qty: number }[];

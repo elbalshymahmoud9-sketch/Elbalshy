@@ -1,7 +1,7 @@
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
-import { addStock } from '../core/inventory';
+import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput } from 'react-native';
+import { addStock, addToProduct } from '../core/inventory';
 import { isOwner } from '../core/role';
 import { useSession } from '../core/session';
 import { brand } from '../theme/brand';
@@ -13,7 +13,8 @@ const num = (v: string) =>
 
 function AddStock() {
   const { unlocked } = useSession();
-  const [f, setF] = useState({ supplier: '', model: '', color: '', cost: '', price: '', from: '', to: '' });
+  const [f, setF] = useState({ supplier: '', model: '', color: '', cost: '', price: '', from: '', to: '', code: '' });
+  const [old, setOld] = useState(false);
   const [category, setCategory] = useState('');
   const [qty, setQty] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
@@ -33,13 +34,17 @@ function AddStock() {
     const supplier = f.supplier.trim(), model = f.model.trim(), color = f.color.trim();
     const cost = Math.round(num(f.cost) * 100), price = Math.round(num(f.price) * 100);
     const lines = sizes.map((size) => ({ size, qty: num(qty[size] ?? '') }));
-    if (!supplier || !model || !color || !category) return Alert.alert('كمّل البيانات');
-    if (!(cost > 0) || !(price > 0)) return Alert.alert('اكتب سعر الشراء وسعر البيع');
+    const code = num(f.code);
+    if (old && !(code > 0)) return Alert.alert('اكتب كود الصنف');
+    if (!old && (!supplier || !model || !color || !category)) return Alert.alert('كمّل البيانات');
+    if (!old && (!(cost > 0) || !(price > 0))) return Alert.alert('اكتب سعر الشراء وسعر البيع');
     if (lines.some((l) => !Number.isInteger(l.qty) || l.qty < 0) || !lines.some((l) => l.qty > 0))
       return Alert.alert('راجع المقاسات والكميات');
     setBusy(true);
     try {
-      await addStock({ supplier, category, model, color, cost, price, lines: lines.filter((l) => l.qty > 0) });
+      const filled = lines.filter((l) => l.qty > 0);
+      if (old) await addToProduct(code, supplier, filled);
+      else await addStock({ supplier, category, model, color, cost, price, lines: filled });
       router.back();
     } catch (e) {
       Alert.alert('البضاعة متسجلتش', String(e));
@@ -51,16 +56,22 @@ function AddStock() {
     <KeyboardAvoidingView style={s.screen} behavior="padding">
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         <Text style={s.title}>إضافة بضاعة</Text>
-        {input('supplier', 'المورد')}
-        {['رجالي', 'حريمي', 'أطفالي'].map((x) => (
-          <Pressable key={x} style={[s.chip, category === x && s.chipOn]} onPress={() => setCategory(x)}>
-            <Text style={category === x ? s.buttonText : s.text}>{x}</Text>
-          </Pressable>
-        ))}
-        {input('model', 'الموديل')}
-        {input('color', 'اللون')}
-        {input('cost', 'سعر شراء القطعة', true)}
-        {input('price', 'سعر بيع القطعة', true)}
+        <Text style={s.text}>مخزون قديم؟ (صنف متسجل قبل كده) {old ? 'أيوه' : 'لا'}</Text>
+        <Switch style={{ alignSelf: 'center' }} value={old} onValueChange={setOld} />
+        {input('supplier', old ? 'المورد (سيبه فاضي لو مش هتتحسب على حد)' : 'المورد')}
+        {old ? input('code', 'كود الصنف', true) : (
+          <>
+            {['رجالي', 'حريمي', 'أطفالي'].map((x) => (
+              <Pressable key={x} style={[s.chip, category === x && s.chipOn]} onPress={() => setCategory(x)}>
+                <Text style={category === x ? s.buttonText : s.text}>{x}</Text>
+              </Pressable>
+            ))}
+            {input('model', 'الموديل')}
+            {input('color', 'اللون')}
+            {input('cost', 'سعر شراء القطعة', true)}
+            {input('price', 'سعر بيع القطعة', true)}
+          </>
+        )}
         {input('from', 'من مقاس', true)}
         {input('to', 'إلى مقاس', true)}
         {sizes.map((size) => (

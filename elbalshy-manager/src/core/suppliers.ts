@@ -33,7 +33,7 @@ export async function allLines(): Promise<Line[]> {
      SELECT r.id, r.supplier, 'goods', r.cost * SUM(l.qty),
        p.model || ' - ' || p.color || '، ' || SUM(l.qty) || ' قطعة', 0, r.created_at
      FROM receipts r JOIN products p ON p.id=r.product_id JOIN receipt_lines l ON l.receipt_id=r.id
-       WHERE p.tenant_id=? AND r.voided_at IS NULL GROUP BY r.id
+       WHERE p.tenant_id=? AND r.voided_at IS NULL AND r.supplier<>'' GROUP BY r.id
      ORDER BY created_at DESC`, TENANT, TENANT);
 }
 
