@@ -10,7 +10,16 @@ import { s } from '../theme/common';
 import { withShell } from '../theme/shell';
 
 type Decision = { id: string; title: string; reason: string; success_percent: number; consequences: string;
-  plan: string; old_price: number | null; new_price: number | null; status: keyof typeof states };
+  plan: string; old_price: number | null; new_price: number | null; status: keyof typeof states; kind: keyof typeof kinds | null; success: boolean | null; sold_after: number | null };
+
+const kinds = { discount: 'الخصومات', restock: 'طلب البضاعة' };
+
+// مستوى الثقة في كل نوع قرار، مبني على النتايج الحقيقية بس
+function level(tested: number, wins: number) {
+  if (tested < 5) return 'بيتعلم';
+  if (tested < 20 || wins / tested < 0.75) return 'بيقترح';
+  return 'موثوق';
+}
 
 const states = { pending: 'مستني قرارك', executed: 'اتنفذ ✅', approved: 'وافقت، نفذ الخطوات', rejected: 'مرفوض' };
 
@@ -22,7 +31,7 @@ function Decisions() {
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('decisions').select('*')
-      .order('created_at', { ascending: false }).limit(30);
+      .order('created_at', { ascending: false }).limit(1000);
     if (error) return setStatus('محتاج إنترنت وربط الموبايل بالمحل');
     setList(data);
   }, []);
@@ -67,7 +76,23 @@ function Decisions() {
         <Text style={s.buttonText}>حلل المحل</Text>
       </Pressable>
       {!!status && <Text style={s.muted}>{status}</Text>}
-      {list.map((d) => (
+      <View style={s.card}>
+        <Text style={s.big}>خبرة النظام</Text>
+        {(Object.keys(kinds) as (keyof typeof kinds)[]).map((kind) => {
+          const done = list.filter((d) => d.kind === kind && d.success !== null);
+          const wins = done.filter((d) => d.success).length;
+          return (
+            <Text key={kind} style={s.muted}>
+              {kinds[kind]}: {level(done.length, wins)}، نجح {wins} من {done.length}
+            </Text>
+          );
+        })}
+        <Text style={s.muted}>
+          وافقت على {list.filter((d) => d.status === 'executed' || d.status === 'approved').length} ورفضت {list.filter((d) => d.status === 'rejected').length}
+        </Text>
+        <Text style={s.muted}>التنفيذ دايمًا بموافقتك. النتيجة بتتقاس بعد ١٤ يوم.</Text>
+      </View>
+      {list.slice(0, 30).map((d) => (
         <View key={d.id} style={s.card}>
           <Text style={s.big}>{d.title}</Text>
           <Text style={s.muted}>{states[d.status]}، نسبة نجاح تقديرية {d.success_percent}%</Text>
@@ -75,6 +100,9 @@ function Decisions() {
           <Text style={s.muted}>ليه: {d.reason}</Text>
           <Text style={s.muted}>العواقب: {d.consequences}</Text>
           <Text style={s.muted}>التنفيذ: {d.plan}</Text>
+          {d.success !== null && (
+            <Text style={s.big}>{d.success ? 'النتيجة: نجح' : 'النتيجة: ما نجحش'}، اتباع {d.sold_after} قطعة</Text>
+          )}
           {d.status === 'pending' && (
             <View style={{ flexDirection: 'row-reverse', gap: 10, marginTop: 8 }}>
               <Pressable style={s.button} onPress={() => confirm(d)}>
