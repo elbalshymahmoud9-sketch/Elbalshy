@@ -57,12 +57,20 @@ function Decisions() {
     }
   }
 
-  async function decide(d: Decision, approve: boolean) {
-    const { error } = await supabase.rpc('decide', { p_id: d.id, p_approve: approve });
+  async function decide(d: Decision, approve: boolean, reason?: 'later' | 'unconvinced' | 'too_big') {
+    const { error } = await supabase.rpc('decide', { p_id: d.id, p_approve: approve, p_reason: reason ?? null });
     if (error) Alert.alert('متنفذش', error.message);
     await load();
     sync().catch(() => {});
   }
+
+  // أندرويد بيعرض ٣ زراير بس، والرجوع بيقفل من غير رفض
+  const reject = (d: Decision) =>
+    Alert.alert('رافض ليه؟', 'النظام بيتعلم من السبب', [
+      { text: 'مش وقته', onPress: () => decide(d, false, 'later') },
+      { text: 'مش مقتنع', onPress: () => decide(d, false, 'unconvinced') },
+      ...(d.new_price ? [{ text: 'الخصم كبير', onPress: () => decide(d, false, 'too_big' as const) }] : []),
+    ], { cancelable: true });
 
   const confirm = (d: Decision) =>
     Alert.alert('توافق على القرار؟', d.new_price
@@ -108,7 +116,7 @@ function Decisions() {
               <Pressable style={s.button} onPress={() => confirm(d)}>
                 <Text style={s.buttonText}>Approve</Text>
               </Pressable>
-              <Pressable style={[s.button, { backgroundColor: brand.colors.muted }]} onPress={() => decide(d, false)}>
+              <Pressable style={[s.button, { backgroundColor: brand.colors.muted }]} onPress={() => reject(d)}>
                 <Text style={s.buttonText}>رفض</Text>
               </Pressable>
             </View>

@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { learned, rejectedRecently, type Past } from './learn.ts'
+import { bestDiscount, learned, rejectedRecently, type Past } from './learn.ts'
 
 const headers = {
   'Content-Type': 'application/json',
@@ -12,18 +12,20 @@ type Product = { id: string; model: string; color: string; price_egp: number; co
   in_stock: number; sold_30d: number; sizes: Record<string, number>; age_days: number }
 
 // تحليل مجاني بقواعد ثابتة على أرقام المحل. النسبة تقدير تقريبي مش ضمان.
-function advise(products: Product[]) {
+function advise(products: Product[], history: Past[]) {
   const out: { title: string; reason: string; success_percent: number; consequences: string; plan: string
     product_id: string; new_price_egp: number | null; weight: number
-    kind: 'discount' | 'restock'; baseline: { sold_14d: number; in_stock: number } }[] = []
+    kind: 'discount' | 'restock'; baseline: { sold_14d: number; in_stock: number; discount?: number } }[] = []
   for (const p of products) {
     const name = `${p.model} - ${p.color}`
     if (p.age_days >= 45 && p.sold_30d === 0 && p.in_stock >= 3 && p.cost_egp) {
-      const price = Math.max(Math.ceil(p.cost_egp * 1.1), Math.round(p.price_egp * 0.85))
+      const discount = bestDiscount(p.id, history)
+      if (discount === null) continue
+      const price = Math.max(Math.ceil(p.cost_egp * 1.1), Math.round(p.price_egp * (1 - discount / 100)))
       if (price < p.price_egp) out.push({
         title: `خصم على ${name}`,
         reason: `بقاله ${p.age_days} يوم عندك، وفاضل ${p.in_stock} قطعة وما اتباعش منه حاجة آخر ٣٠ يوم`,
-        success_percent: 55, product_id: p.id, kind: 'discount', baseline: { sold_14d: 0, in_stock: p.in_stock }, new_price_egp: price, weight: p.in_stock * p.cost_egp,
+        success_percent: 55, product_id: p.id, kind: 'discount', baseline: { sold_14d: 0, in_stock: p.in_stock, discount }, new_price_egp: price, weight: p.in_stock * p.cost_egp,
         consequences: `ممكن يحرك البضاعة الراكدة، بس ربح القطعة هيقل ${p.price_egp - price} جنيه ومفيش ضمان إنه يتباع`,
         plan: 'وافق والسعر يتغير، واعرضه في مكان ظاهر وتابعه أسبوعين',
       })
@@ -52,7 +54,7 @@ Deno.serve(async (req) => {
   // الأول يقيس نتيجة القرارات القديمة، وبعدين يقترح
   const measured = await supabase.rpc('evaluate_decisions')
   if (measured.error) return reply({ error: measured.error.message }, 500)
-  const past = await supabase.from('decisions').select('kind, product_id, status, success, decided_at')
+  const past = await supabase.from('decisions').select('kind, product_id, status, success, decided_at, reject_reason, baseline')
     .order('created_at', { ascending: false }).limit(1000)
   if (past.error) return reply({ error: past.error.message }, 500)
   const history = past.data as Past[]
@@ -65,7 +67,7 @@ Deno.serve(async (req) => {
   const waiting = await supabase.from('decisions').select('title').eq('status', 'pending')
   if (waiting.error) return reply({ error: waiting.error.message }, 500)
   const titles = new Set(waiting.data.map((d) => d.title))
-  const decisions = advise(summary.data.products)
+  const decisions = advise(summary.data.products, history)
     .filter((d) => !titles.has(d.title) && !rejectedRecently(d.kind, d.product_id, history))
     .slice(0, 3)
 
