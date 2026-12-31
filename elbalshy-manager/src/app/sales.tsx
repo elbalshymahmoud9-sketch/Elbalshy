@@ -8,8 +8,9 @@ import { useSession } from '../core/session';
 import { sync } from '../core/sync';
 import { brand } from '../theme/brand';
 import { s } from '../theme/common';
+import { withShell } from '../theme/shell';
 
-export default function Sales() {
+function Sales() {
   const { unlocked } = useSession();
   const [sales, setSales] = useState<Sale[]>([]);
   const [status, setStatus] = useState('');
@@ -89,3 +90,5 @@ export default function Sales() {
     </ScrollView>
   );
 }
+
+export default withShell(Sales);

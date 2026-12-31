@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
-import { useEffect, useState, type FormEvent } from 'react'
+import JsBarcode from 'jsbarcode'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 
 const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_KEY)
 
@@ -97,6 +98,13 @@ const sync = () => (running ??= run().finally(() => { running = null }))
 
 const latin = (v: string) => v.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
 
+function Barcode({ code }: { code: number }) {
+  const ref = useCallback((node: SVGSVGElement | null) => {
+    if (node) JsBarcode(node, String(code), { format: 'CODE128', height: 40, width: 2, fontSize: 14, margin: 4 })
+  }, [code])
+  return <svg ref={ref} />
+}
+
 export default function App() {
   const [signedIn, setSignedIn] = useState(() => !!localStorage.getItem('tenant'))
   const [email, setEmail] = useState('')
@@ -111,6 +119,7 @@ export default function App() {
   const [phone, setPhone] = useState('')
   const [invoice, setInvoice] = useState<Sale | null>(null)
   const [number, setNumber] = useState('')
+  const [labels, setLabels] = useState<{ item: Item; count: number } | null>(null)
   const [reason, setReason] = useState('')
   const [sold, setSold] = useState<Sold[]>([])
 
@@ -134,6 +143,12 @@ export default function App() {
     window.addEventListener('online', refresh)
     return () => { clearInterval(timer); window.removeEventListener('online', refresh) }
   }, [signedIn])
+
+  useEffect(() => {
+    if (!labels) return
+    window.print()
+    setLabels(null)
+  }, [labels])
 
   async function login(e: FormEvent) {
     e.preventDefault()
@@ -215,7 +230,8 @@ export default function App() {
     <main>
       <section>
         <input autoFocus inputMode="numeric" maxLength={5} placeholder="كود الصنف" value={code}
-          onChange={(e) => setCode(e.target.value.trim())} />
+          onChange={(e) => setCode(e.target.value.trim())}
+          onFocus={(e) => e.target.select()} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.select()} />
         <button onClick={refresh}>تحديث</button>
         {code !== '' && !found.length && <p>مفيش بضاعة متاحة بالكود ده</p>}
         {found.length > 0 && <h2>{found[0].name}، {found[0].price / 100} جنيه</h2>}
@@ -224,6 +240,15 @@ export default function App() {
             <button key={i.key} onClick={() => add(i)}>مقاس {i.size} (متاح {i.qty})</button>
           ))}
         </div>
+        {found.length > 0 && (
+          <div className="grid">
+            {found.map((i) => (
+              <button key={i.key} onClick={() => setLabels({ item: i, count: i.qty })}>
+                طباعة {i.qty} باركود مقاس {i.size}
+              </button>
+            ))}
+          </div>
+        )}
         <h2>مرتجع</h2>
         <input placeholder="رقم الفاتورة" value={number} onChange={(e) => setNumber(e.target.value)} />
         <button onClick={findInvoice}>بحث</button>
@@ -252,7 +277,18 @@ export default function App() {
         {waiting > 0 && <p>فواتير مستنية الرفع: {waiting}</p>}
         {invoice && <button onClick={() => window.print()}>طباعة فاتورة {invoice.invoice_no}</button>}
       </aside>
-      {invoice && (
+      {labels && (
+        <div className="invoice" dir="rtl">
+          {Array.from({ length: labels.count }, (_, i) => (
+            <div key={i} className="label">
+              <div>{labels.item.name}، مقاس {labels.item.size}</div>
+              <Barcode code={labels.item.code} />
+              <div>{labels.item.price / 100} جنيه</div>
+            </div>
+          ))}
+        </div>
+      )}
+      {invoice && !labels && (
         <div className="invoice" dir="rtl">
           <h2>Elbalshy</h2>
           <p>فاتورة رقم {invoice.invoice_no}</p>

@@ -6,6 +6,7 @@ import { useSession } from '../core/session';
 import { supabase } from '../core/supabase';
 import { brand } from '../theme/brand';
 import { s } from '../theme/common';
+import { withShell } from '../theme/shell';
 
 type Deduction = { id: string; amount: number; reason: string; created_at: string };
 type Employee = { id: string; name: string; job: string; salary: number; deductions: Deduction[] };
@@ -13,7 +14,7 @@ type Employee = { id: string; name: string; job: string; salary: number; deducti
 const num = (v: string) =>
   Number(v.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace('٫', '.').trim());
 
-export default function Employees() {
+function Employees() {
   const { unlocked } = useSession();
   const [list, setList] = useState<Employee[]>([]);
   const [status, setStatus] = useState('');
@@ -87,3 +88,5 @@ export default function Employees() {
     </ScrollView>
   );
 }
+
+export default withShell(Employees);

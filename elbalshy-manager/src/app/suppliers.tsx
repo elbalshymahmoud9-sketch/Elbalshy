@@ -5,8 +5,9 @@ import { useSession } from '../core/session';
 import { allLines, balance, Line } from '../core/suppliers';
 import { brand } from '../theme/brand';
 import { s } from '../theme/common';
+import { withShell } from '../theme/shell';
 
-export default function Suppliers() {
+function Suppliers() {
   const { unlocked } = useSession();
   const [lines, setLines] = useState<Line[]>([]);
   const [name, setName] = useState('');
@@ -35,3 +36,5 @@ export default function Suppliers() {
     </ScrollView>
   );
 }
+
+export default withShell(Suppliers);

@@ -6,12 +6,13 @@ import { isOwner } from '../core/role';
 import { useSession } from '../core/session';
 import { sync } from '../core/sync';
 import { brand } from '../theme/brand';
+import { withShell } from '../theme/shell';
 
 const c = brand.colors;
 // المقاس اللي فاضل منه الرقم ده أو أقل بيطلع في النواقص
 const LOW = 2;
 
-export default function Inventory() {
+function Inventory() {
   const { unlocked } = useSession();
   const [items, setItems] = useState<Item[]>([]);
   const [search, setSearch] = useState('');
@@ -81,8 +82,8 @@ export default function Inventory() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.background },
-  content: { padding: 24, paddingTop: 70, paddingBottom: 60, gap: 12 },
+  screen: { flex: 1 },
+  content: { padding: 12, paddingBottom: 60, gap: 12 },
   title: { fontSize: 30, color: c.text, textAlign: 'center' },
   button: { backgroundColor: c.primary, borderRadius: 30, padding: 15, alignItems: 'center' },
   buttonText: { color: c.background, fontSize: 17 },
@@ -92,3 +93,5 @@ const s = StyleSheet.create({
   muted: { color: c.muted, textAlign: 'center' },
   sizes: { color: c.text, textAlign: 'center', lineHeight: 22 },
 });
+
+export default withShell(Inventory);

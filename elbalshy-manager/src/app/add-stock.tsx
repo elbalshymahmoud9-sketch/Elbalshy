@@ -5,12 +5,13 @@ import { addStock } from '../core/inventory';
 import { isOwner } from '../core/role';
 import { useSession } from '../core/session';
 import { brand } from '../theme/brand';
+import { withShell } from '../theme/shell';
 
 const c = brand.colors;
 const num = (v: string) =>
   Number(v.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace('٫', '.').trim());
 
-export default function AddStock() {
+function AddStock() {
   const { unlocked } = useSession();
   const [f, setF] = useState({ supplier: '', model: '', color: '', cost: '', price: '', from: '', to: '' });
   const [category, setCategory] = useState('');
@@ -76,8 +77,8 @@ export default function AddStock() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.background },
-  content: { padding: 24, paddingTop: 70, paddingBottom: 80, gap: 12 },
+  screen: { flex: 1 },
+  content: { padding: 12, paddingBottom: 80, gap: 12 },
   title: { fontSize: 28, color: c.text, textAlign: 'center' },
   input: { borderBottomWidth: 1, borderColor: c.primary, padding: 10, textAlign: 'center', color: c.text, fontSize: 16 },
   chip: { backgroundColor: c.soft, borderRadius: 30, padding: 11, alignItems: 'center' },
@@ -86,3 +87,5 @@ const s = StyleSheet.create({
   button: { backgroundColor: c.primary, borderRadius: 30, padding: 15, alignItems: 'center', marginTop: 10 },
   buttonText: { color: c.background, fontSize: 16 },
 });
+
+export default withShell(AddStock);

@@ -7,13 +7,14 @@ import { supabase } from '../core/supabase';
 import { sync } from '../core/sync';
 import { brand } from '../theme/brand';
 import { s } from '../theme/common';
+import { withShell } from '../theme/shell';
 
 type Decision = { id: string; title: string; reason: string; success_percent: number; consequences: string;
   plan: string; old_price: number | null; new_price: number | null; status: keyof typeof states };
 
 const states = { pending: 'مستني قرارك', executed: 'اتنفذ ✅', approved: 'وافقت، نفذ الخطوات', rejected: 'مرفوض' };
 
-export default function Decisions() {
+function Decisions() {
   const { unlocked } = useSession();
   const [list, setList] = useState<Decision[]>([]);
   const [status, setStatus] = useState('');
@@ -89,3 +90,5 @@ export default function Decisions() {
     </ScrollView>
   );
 }
+
+export default withShell(Decisions);

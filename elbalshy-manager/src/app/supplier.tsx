@@ -6,12 +6,13 @@ import { useSession } from '../core/session';
 import { addEntry, allLines, balance, Kind, Line, voidEntry } from '../core/suppliers';
 import { brand } from '../theme/brand';
 import { s } from '../theme/common';
+import { withShell } from '../theme/shell';
 
 const labels = { payment: 'دفعة', old: 'رصيد قديم', visit: 'زيارة', goods: 'بضاعة' };
 const num = (v: string) =>
   Number(v.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace('٫', '.').trim());
 
-export default function Supplier() {
+function Supplier() {
   const { unlocked } = useSession();
   const { name } = useLocalSearchParams<{ name: string }>();
   const [lines, setLines] = useState<Line[]>([]);
@@ -75,3 +76,5 @@ export default function Supplier() {
     </ScrollView>
   );
 }
+
+export default withShell(Supplier);

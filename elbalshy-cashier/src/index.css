@@ -13,3 +13,4 @@ aside { background: #f6e6e6; border-radius: 16px; padding: 16px; }
   .invoice, .invoice * { visibility: visible; }
   .invoice { display: block; position: absolute; top: 0; right: 0; width: 72mm; text-align: center; color: #000; }
 }
+.label { break-inside: avoid; padding: 2mm 0; font-size: 12px; }

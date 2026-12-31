@@ -6,13 +6,14 @@ import { useSession } from '../core/session';
 import { supabase } from '../core/supabase';
 import { brand } from '../theme/brand';
 import { s } from '../theme/common';
+import { withShell } from '../theme/shell';
 
 type Customer = { id: string; code: number; name: string; phone: string; visits: number; last_visit: string };
 
 // عميل بقاله أكتر من كده ما زارش المحل
 const AWAY_DAYS = 60;
 
-export default function Customers() {
+function Customers() {
   const { unlocked } = useSession();
   const [list, setList] = useState<Customer[]>([]);
   const [search, setSearch] = useState('');
@@ -56,3 +57,5 @@ export default function Customers() {
     </ScrollView>
   );
 }
+
+export default withShell(Customers);

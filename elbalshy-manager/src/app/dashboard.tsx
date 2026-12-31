@@ -1,33 +1,30 @@
 import { Redirect, router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Linking, Pressable, ScrollView, Text } from 'react-native';
-import { getRole, Role } from '../core/role';
+import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { getRole } from '../core/role';
+import { salesSince } from '../core/sales';
 import { useSession } from '../core/session';
 import { sync } from '../core/sync';
 import { newerApk } from '../core/update';
 import { brand } from '../theme/brand';
 import { s } from '../theme/common';
+import { withShell } from '../theme/shell';
 
-const sections: { name: string; path?: '/sales' | '/inventory' | '/suppliers' | '/customers' | '/decisions' | '/employees'; roles: Role[] }[] = [
-  { name: 'المبيعات', path: '/sales', roles: ['owner', 'department', 'cashier'] },
-  { name: 'المخزون', path: '/inventory', roles: ['owner', 'department', 'cashier'] },
-  { name: 'الموردين', path: '/suppliers', roles: ['owner', 'department'] },
-  { name: 'العملاء', path: '/customers', roles: ['owner', 'support'] },
-  { name: 'التقارير', roles: ['owner'] },
-  { name: 'الموظفين', path: '/employees', roles: ['owner'] },
-  { name: 'اتخاذ القرارات', path: '/decisions', roles: ['owner'] },
-];
-
-export default function Dashboard() {
-  const { unlocked, setUnlocked } = useSession();
+function Dashboard() {
+  const { unlocked } = useSession();
   const [status, setStatus] = useState('');
+  const [today, setToday] = useState({ total: 0, count: 0 });
   const [update, setUpdate] = useState<string | null>(null);
   useEffect(() => { newerApk().then(setUpdate).catch(() => {}); }, []);
 
   const refresh = useCallback(() => {
     if (!unlocked) return;
     setStatus('جاري المزامنة...');
+    const show = () => salesSince(new Date().setHours(0, 0, 0, 0))
+      .then((list) => setToday({ total: list.reduce((n, x) => n + x.total, 0), count: list.length }));
+    show().catch(() => {});
     sync()
+      .then((linked) => { show().catch(() => {}); return linked; })
       .then((linked) => setStatus(linked ? 'تمت المزامنة' : 'اضغط هنا لربط الموبايل بالمحل'))
       .catch((e) => setStatus('المزامنة فشلت: ' + e.message));
   }, [unlocked]);
@@ -45,15 +42,16 @@ export default function Dashboard() {
           <Text style={s.buttonText}>فيه تحديث جديد، دوس للتحميل</Text>
         </Pressable>
       )}
-      {sections.filter((x) => x.roles.includes(getRole())).map(({ name, path }) => (
-        <Pressable key={name} style={s.card} onPress={() => path && router.push(path)}>
-          <Text style={s.big}>{name}</Text>
-          {!path && <Text style={s.muted}>قريبًا</Text>}
-        </Pressable>
-      ))}
-      <Pressable style={s.button} onPress={() => { setUnlocked(false); router.replace('/'); }}>
-        <Text style={s.buttonText}>قفل التطبيق</Text>
-      </Pressable>
+      {getRole() !== 'support' && (
+        <View style={s.card}>
+          <Text style={s.muted}>مبيعات النهارده</Text>
+          <Text style={s.title}>{today.total / 100} جنيه</Text>
+          <Text style={s.muted}>{today.count} فاتورة</Text>
+        </View>
+      )}
+      <Text style={s.muted}>اختار من القائمة اللي على اليمين</Text>
     </ScrollView>
   );
 }
+
+export default withShell(Dashboard);
