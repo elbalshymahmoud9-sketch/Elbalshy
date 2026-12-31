@@ -7,7 +7,7 @@ const kinds = { discount: 'الخصومات', restock: 'طلب البضاعة' }
 
 type Decision = { id: string; title: string; reason: string; success_percent: number; consequences: string
   plan: string; old_price: number | null; new_price: number | null; status: keyof typeof states
-  kind: keyof typeof kinds | null; success: boolean | null; sold_after: number | null }
+  kind: keyof typeof kinds | null; success: boolean | null; sold_after: number | null; profit_before: number | null; profit_after: number | null }
 
 function level(tested: number, wins: number) {
   if (tested < 5) return 'بيتعلم'
@@ -73,6 +73,7 @@ export default function Decisions({ client, onChange }: { client: SupabaseClient
           <p>العواقب: {d.consequences}</p>
           <p>التنفيذ: {d.plan}</p>
           {d.success !== null && <h3>{d.success ? 'النتيجة: نجح' : 'النتيجة: ما نجحش'}، اتباع {d.sold_after} قطعة</h3>}
+          {d.profit_after !== null && <p>الربح: {money(d.profit_before!)} قبلها ← {money(d.profit_after)} جنيه بعدها</p>}
           {d.status === 'pending' && rejecting !== d.id && (
             <>
               <button onClick={() => decide(d, true)}>Approve</button>

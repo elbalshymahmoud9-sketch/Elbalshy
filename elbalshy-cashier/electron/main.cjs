@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
 const { autoUpdater } = require('electron-updater');
 
@@ -9,7 +9,11 @@ else {
   app.whenReady().then(() => {
     win = new BrowserWindow({ width: 1200, height: 800, autoHideMenuBar: true,
       webPreferences: { preload: path.join(__dirname, 'preload.cjs') } });
-    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    // الروابط الخارجية المسموح بيها: واتساب بس
+    win.webContents.setWindowOpenHandler(({ url }) => {
+      if (url.startsWith('https://wa.me/')) shell.openExternal(url);
+      return { action: 'deny' };
+    });
     win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
     // التحديث بينزل في الخلفية، وبيتثبت من زرار التحديث أو لما البرنامج يتقفل
     const tell = (state, percent) => { if (!win.isDestroyed()) win.webContents.send('update-status', { state, percent }); };

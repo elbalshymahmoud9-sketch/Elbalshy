@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
 import { all, latin } from '../lib'
+import { messages, whatsappUrl } from '../whatsapp'
 
 const AWAY_DAYS = 60
 
@@ -34,6 +35,11 @@ export default function Customers({ client }: { client: SupabaseClient }) {
             <p>{x.visits >= 3 ? '⭐ عميل مميز، ' : ''}{x.visits} زيارة</p>
             {days > AWAY_DAYS && <p className="bad">بقاله {days} يوم ما زارش المحل</p>}
             {reasons.filter((r) => r.customer_id === x.id).map((r) => <p key={r.id} className="muted">رجّع: {r.reason}</p>)}
+            {messages(x.name, reasons.some((r) => r.customer_id === x.id), days > AWAY_DAYS).map((m) => (
+              <button key={m.label} className="ghost" onClick={() => window.open(whatsappUrl(x.phone, m.text))}>
+                واتساب: {m.label}
+              </button>
+            ))}
           </div>
         )
       })}

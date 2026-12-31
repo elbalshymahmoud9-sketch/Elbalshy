@@ -10,7 +10,7 @@ import { s } from '../theme/common';
 import { withShell } from '../theme/shell';
 
 type Decision = { id: string; title: string; reason: string; success_percent: number; consequences: string;
-  plan: string; old_price: number | null; new_price: number | null; status: keyof typeof states; kind: keyof typeof kinds | null; success: boolean | null; sold_after: number | null };
+  plan: string; old_price: number | null; new_price: number | null; status: keyof typeof states; kind: keyof typeof kinds | null; success: boolean | null; sold_after: number | null; profit_before: number | null; profit_after: number | null };
 
 const kinds = { discount: 'الخصومات', restock: 'طلب البضاعة' };
 
@@ -110,6 +110,9 @@ function Decisions() {
           <Text style={s.muted}>التنفيذ: {d.plan}</Text>
           {d.success !== null && (
             <Text style={s.big}>{d.success ? 'النتيجة: نجح' : 'النتيجة: ما نجحش'}، اتباع {d.sold_after} قطعة</Text>
+          )}
+          {d.profit_after !== null && (
+            <Text style={s.muted}>الربح: {d.profit_before! / 100} قبلها ← {d.profit_after / 100} جنيه بعدها</Text>
           )}
           {d.status === 'pending' && (
             <View style={{ flexDirection: 'row-reverse', gap: 10, marginTop: 8 }}>

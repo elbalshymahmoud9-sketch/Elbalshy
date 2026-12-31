@@ -1,8 +1,9 @@
 import { Redirect, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Linking, Pressable, ScrollView, Text, TextInput } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, Text, TextInput } from 'react-native';
 import { getRole } from '../core/role';
 import { useSession } from '../core/session';
+import { messages, whatsappUrl } from '../core/whatsapp';
 import { supabase } from '../core/supabase';
 import { brand } from '../theme/brand';
 import { s } from '../theme/common';
@@ -50,6 +51,12 @@ function Customers() {
             {days > AWAY_DAYS && <Text style={[s.muted, { color: brand.colors.error }]}>بقاله {days} يوم ما زارش المحل</Text>}
             {reasons.filter((r) => r.customer_id === x.id).map((r, i) => (
               <Text key={i} style={s.muted}>رجّع: {r.reason}</Text>
+            ))}
+            {messages(x.name, reasons.some((r) => r.customer_id === x.id), days > AWAY_DAYS).map((m) => (
+              <Pressable key={m.label} style={s.button}
+                onPress={() => Linking.openURL(whatsappUrl(x.phone, m.text)).catch(() => Alert.alert('واتساب مفتحش'))}>
+                <Text style={s.buttonText}>واتساب: {m.label}</Text>
+              </Pressable>
             ))}
           </Pressable>
         );
