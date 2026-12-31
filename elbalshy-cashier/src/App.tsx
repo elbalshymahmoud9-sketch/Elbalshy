@@ -10,6 +10,7 @@ import Decisions from './screens/Decisions'
 import Employees from './screens/Employees'
 import Home from './screens/Home'
 import Inventory from './screens/Inventory'
+import Marketing from './screens/Marketing'
 import Reports from './screens/Reports'
 import Sales from './screens/Sales'
 import Suppliers from './screens/Suppliers'
@@ -23,6 +24,7 @@ const pages = [
   { id: 'suppliers', name: 'الموردين', icon: '🚚', locked: true },
   { id: 'customers', name: 'العملاء', icon: '👥', locked: true },
   { id: 'employees', name: 'الموظفين', icon: '🪪', locked: true },
+  { id: 'marketing', name: 'التسويق', icon: '📣', locked: true },
   { id: 'reports', name: 'التقارير', icon: '📊', locked: true },
   { id: 'decisions', name: 'القرارات', icon: '💡', locked: true },
 ] as const
@@ -169,6 +171,7 @@ export default function App() {
           {manager && page === 'suppliers' && <Suppliers client={manager} />}
           {manager && page === 'customers' && <Customers client={manager} />}
           {manager && page === 'employees' && <Employees client={manager} />}
+          {manager && page === 'marketing' && <Marketing client={manager} onChange={refresh} />}
           {manager && page === 'reports' && <Reports client={manager} />}
           {manager && page === 'decisions' && <Decisions client={manager} onChange={refresh} />}
         </div>

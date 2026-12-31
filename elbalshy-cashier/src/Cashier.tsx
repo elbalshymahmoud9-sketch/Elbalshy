@@ -16,7 +16,7 @@ const thanks = [
 
 // لو قاعدة البيانات اتغيرت، امسح النسخة المحلية القديمة
 if (localStorage.getItem('db') !== import.meta.env.VITE_SUPABASE_URL) {
-  for (const key of ['tenant', 'stock', 'queue']) localStorage.removeItem(key)
+  for (const key of ['tenant', 'stock', 'queue', 'offers']) localStorage.removeItem(key)
   localStorage.setItem('db', import.meta.env.VITE_SUPABASE_URL)
 }
 
@@ -54,7 +54,22 @@ async function run() {
   if (me.error) throw new Error(me.error.message)
   write('tenant', me.data.tenant_id)
   write('stock', await loadStock(supabase))
+  const offers = await supabase.from('campaigns').select('category, percent, starts_at, ends_at')
+    .eq('kind', 'offer').gt('ends_at', new Date().toISOString())
+  if (offers.error) throw new Error(offers.error.message)
+  write('offers', offers.data)
 }
+
+type Offer = { category: string | null; percent: number; starts_at: string; ends_at: string }
+
+// أكبر خصم شغال على قسم الصنف، ومحفوظ على الجهاز عشان يشتغل من غير نت
+function discount(item: Item) {
+  const now = Date.now()
+  return Math.max(0, ...read<Offer[]>('offers', [])
+    .filter((o) => Date.parse(o.starts_at) <= now && now < Date.parse(o.ends_at) && (!o.category || o.category === item.category))
+    .map((o) => o.percent))
+}
+const priceOf = (item: Item) => Math.round(item.price * (100 - discount(item)) / 100)
 
 let running: Promise<void> | null = null
 export const sync = () => (running ??= run().finally(() => { running = null }))
@@ -120,7 +135,8 @@ export default function Cashier({ items, waiting, status, refresh, print, printL
     const line = cart.find((l) => l.key === item.key)
     if ((line?.count ?? 0) >= item.qty) return setMessage('مفيش كمية كفاية')
     setMessage('')
-    setCart(line ? cart.map((l) => (l === line ? { ...l, count: l.count + 1 } : l)) : [...cart, { ...item, count: 1 }])
+    setCart(line ? cart.map((l) => (l === line ? { ...l, count: l.count + 1 } : l)) : [...cart, { ...item, price: priceOf(item), count: 1,
+      name: discount(item) ? `${item.name} (خصم ${discount(item)}%)` : item.name }])
   }
 
   const remove = (line: Line) =>
@@ -162,7 +178,10 @@ export default function Cashier({ items, waiting, status, refresh, print, printL
           onChange={(e) => setCode(e.target.value.trim())}
           onFocus={(e) => e.target.select()} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.select()} />
         {code !== '' && !found.length && <p>مفيش بضاعة متاحة بالكود ده</p>}
-        {found.length > 0 && <h2>{found[0].name}، {found[0].price / 100} جنيه</h2>}
+        {found.length > 0 && (
+          <h2>{found[0].name}، {priceOf(found[0]) / 100} جنيه
+            {discount(found[0]) > 0 && ` (بعد خصم ${discount(found[0])}% من ${found[0].price / 100})`}</h2>
+        )}
         <div className="grid">
           {found.map((i) => (
             <button key={i.key} onClick={() => add(i)}>مقاس {i.size} (متاح {i.qty})</button>
