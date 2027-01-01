@@ -1,4 +1,3 @@
-import * as Crypto from 'expo-crypto';
 import * as SQLite from 'expo-sqlite';
 
 const TENANT = 'elbalshy-local';
@@ -26,45 +25,6 @@ export function db() {
     return d;
   })();
   return ready;
-}
-
-export type NewStock = {
-  supplier: string; category: string; model: string; color: string;
-  cost: number; price: number; lines: { size: number; qty: number }[];
-};
-
-export async function addStock(s: NewStock) {
-  const d = await db();
-  await d.withTransactionAsync(async () => {
-    const found = await d.getFirstAsync<{ id: string }>(
-      'SELECT id FROM products WHERE tenant_id=? AND model=? AND color=? AND category=?',
-      TENANT, s.model, s.color, s.category);
-    const id = found?.id ?? Crypto.randomUUID();
-    if (found) await d.runAsync('UPDATE products SET price=? WHERE id=?', s.price, id);
-    else await d.runAsync('INSERT INTO products VALUES (?,?,?,?,?,?,?)',
-      id, TENANT, s.model, s.color, s.category, s.price, Date.now());
-    const receipt = Crypto.randomUUID();
-    await d.runAsync('INSERT INTO receipts VALUES (?,?,?,?,?,NULL)',
-      receipt, id, s.supplier, s.cost, Date.now());
-    for (const l of s.lines)
-      await d.runAsync('INSERT INTO receipt_lines VALUES (?,?,?)', receipt, l.size, l.qty);
-  });
-}
-
-// كمية جديدة من صنف متسجل، بكوده. المورد الفاضي يعني بضاعة قديمة مش محسوبة على حد.
-export async function addToProduct(code: number, supplier: string, lines: NewStock['lines']) {
-  const d = await db();
-  const found = await d.getFirstAsync<{ product_id: string }>('SELECT product_id FROM product_codes WHERE code=?', code);
-  if (!found) throw new Error('مفيش صنف بالكود ده. اعمل مزامنة من الرئيسية وجرب تاني');
-  await d.withTransactionAsync(async () => {
-    const last = await d.getFirstAsync<{ cost: number }>(
-      'SELECT cost FROM receipts WHERE product_id=? AND voided_at IS NULL ORDER BY created_at DESC LIMIT 1', found.product_id);
-    const receipt = Crypto.randomUUID();
-    await d.runAsync('INSERT INTO receipts VALUES (?,?,?,?,?,NULL)',
-      receipt, found.product_id, supplier, last?.cost ?? 0, Date.now());
-    for (const l of lines)
-      await d.runAsync('INSERT INTO receipt_lines VALUES (?,?,?)', receipt, l.size, l.qty);
-  });
 }
 
 export type Item = {

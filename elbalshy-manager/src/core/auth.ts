@@ -40,3 +40,6 @@ export async function checkPassword(password: string) {
   await save({ ...a, tries: locked ? 0 : tries, lockedUntil: locked ? Date.now() + 30000 : 0 });
   throw new Error(locked ? 'محاولات كتير، استنى 30 ثانية' : 'كلمة المرور غلط');
 }
+
+// بعد الدخول بحساب تاني، كلمة مرور التطبيق بتتعمل من جديد
+export const resetPassword = () => SecureStore.deleteItemAsync(KEY);

@@ -18,6 +18,7 @@ const sections = [
   { name: 'التسويق', icon: '📣', path: '/marketing', roles: ['owner'] },
   { name: 'التقارير', icon: '📊', path: '/reports', roles: ['owner'] },
   { name: 'القرارات', icon: '💡', path: '/decisions', roles: ['owner'] },
+  { name: 'الحسابات', icon: '🔐', path: '/accounts', roles: ['owner'] },
 ] as const;
 
 // القائمة على اليمين والتفاصيل جنبها
@@ -27,7 +28,7 @@ export function withShell(Screen: ComponentType) {
     const { unlocked, setUnlocked } = useSession();
     if (!unlocked) return <Screen />;
     const active = (p: string) =>
-      path === p || (p === '/inventory' && path === '/add-stock') || (p === '/suppliers' && path === '/supplier');
+      path === p || (p === '/suppliers' && path === '/supplier');
 
     return (
       <ImageBackground source={background} style={s.full}>

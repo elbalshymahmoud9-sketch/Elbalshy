@@ -7,25 +7,17 @@ import Gate from './Gate'
 import { supabase, type Item, type Label } from './lib'
 import Customers from './screens/Customers'
 import Decisions from './screens/Decisions'
-import Employees from './screens/Employees'
-import Home from './screens/Home'
 import Inventory from './screens/Inventory'
 import Marketing from './screens/Marketing'
-import Reports from './screens/Reports'
-import Sales from './screens/Sales'
 import Suppliers from './screens/Suppliers'
 import Updates from './Updates'
 
 const pages = [
   { id: 'cashier', name: 'الكاشير', icon: '🧾' },
-  { id: 'home', name: 'الرئيسية', icon: '🏠' },
-  { id: 'sales', name: 'المبيعات', icon: '💰' },
   { id: 'inventory', name: 'المخزون', icon: '📦' },
   { id: 'suppliers', name: 'الموردين', icon: '🚚', locked: true },
   { id: 'customers', name: 'العملاء', icon: '👥', locked: true },
-  { id: 'employees', name: 'الموظفين', icon: '🪪', locked: true },
   { id: 'marketing', name: 'التسويق', icon: '📣', locked: true },
-  { id: 'reports', name: 'التقارير', icon: '📊', locked: true },
   { id: 'decisions', name: 'القرارات', icon: '💡', locked: true },
 ] as const
 
@@ -121,6 +113,8 @@ export default function App() {
     e.preventDefault()
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
     setMessage(error ? 'الإيميل أو الباسورد غلط، أو مفيش إنترنت' : '')
+    // يظهر للمدير في سجل الدخول على الموبايل
+    if (!error) await supabase.rpc('record_login', { p_platform: 'windows', p_device: 'جهاز الكاشير' })
   }
 
   if (!signedIn)
@@ -160,19 +154,19 @@ export default function App() {
           <Updates />
         </nav>
         <div className="panel">
-          {(asking || locked) && !manager && <Gate onOpen={(c) => { setManager(c); setAsking(false) }} />}
+          {(asking || locked) && !manager && <Gate onOpen={(c) => {
+            setManager(c)
+            setAsking(false)
+            c.rpc('record_login', { p_platform: 'windows', p_device: 'دخول بكود المدير' }).then(() => {})
+          }} />}
           <div hidden={page !== 'cashier' || asking}>
             <Cashier items={items} waiting={waiting} status={status} refresh={refresh}
               print={setPrinting} printLabels={printLabels} />
           </div>
-          {!asking && page === 'home' && <Home items={items} status={status} />}
-          {!asking && page === 'sales' && <Sales manager={manager} />}
           {!asking && page === 'inventory' && <Inventory items={items} manager={manager} refresh={refresh} printLabels={printLabels} />}
           {manager && page === 'suppliers' && <Suppliers client={manager} />}
           {manager && page === 'customers' && <Customers client={manager} />}
-          {manager && page === 'employees' && <Employees client={manager} />}
           {manager && page === 'marketing' && <Marketing client={manager} onChange={refresh} />}
-          {manager && page === 'reports' && <Reports client={manager} />}
           {manager && page === 'decisions' && <Decisions client={manager} onChange={refresh} />}
         </div>
       </div>
