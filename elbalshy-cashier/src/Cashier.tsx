@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { latin, loadStock, supabase, type Item, type Label } from './lib'
+import { countSale, loadStaff, uploadShifts, type Shift } from './shifts'
 
 type Line = Item & { count: number }
 
-type Sold = { product_id: string; size: string; qty: number; name: string }
 type Customer = { name: string; phone: string }
-type Sale = { id: string; tenant_id: string; created_at: string; total: number; invoice_no: string; lines: Line[]; customer?: Customer }
+type Sale = { id: string; tenant_id: string; created_at: string; total: number; invoice_no: string; lines: Line[]; customer?: Customer; shift_id?: string; cashier_code?: number }
 
 // رسائل شكر جاهزة، بتتغير مع كل فاتورة
 const thanks = [
@@ -16,7 +16,7 @@ const thanks = [
 
 // لو قاعدة البيانات اتغيرت، امسح النسخة المحلية القديمة
 if (localStorage.getItem('db') !== import.meta.env.VITE_SUPABASE_URL) {
-  for (const key of ['tenant', 'stock', 'queue', 'offers']) localStorage.removeItem(key)
+  for (const key of ['tenant', 'stock', 'queue', 'offers', 'shifts', 'shift', 'staff', 'categories']) localStorage.removeItem(key)
   localStorage.setItem('db', import.meta.env.VITE_SUPABASE_URL)
 }
 
@@ -49,6 +49,7 @@ async function upload(sale: Sale) {
 }
 
 async function run() {
+  await uploadShifts()
   for (const sale of queue()) await upload(sale)
   const me = await supabase.from('members').select('tenant_id').single()
   if (me.error) throw new Error(me.error.message)
@@ -58,6 +59,10 @@ async function run() {
     .eq('kind', 'offer').gt('ends_at', new Date().toISOString())
   if (offers.error) throw new Error(offers.error.message)
   write('offers', offers.data)
+  const categories = await supabase.from('categories').select('name').order('created_at')
+  if (categories.error) throw new Error(categories.error.message)
+  write('categories', categories.data.map((c) => c.name))
+  await loadStaff()
 }
 
 type Offer = { category: string | null; percent: number; starts_at: string; ends_at: string }
@@ -82,6 +87,7 @@ function Invoice({ sale }: { sale: Sale }) {
       <h2>Elbalshy</h2>
       <p>فاتورة رقم <bdi dir="ltr">{sale.invoice_no}</bdi></p>
       <p>{new Date(sale.created_at).toLocaleString('en-GB')}</p>
+      {sale.cashier_code && <p>كود الموظف: <bdi dir="ltr">{sale.cashier_code}</bdi></p>}
       {sale.customer && <p>العميل: {sale.customer.name} {sale.customer.phone}</p>}
       <hr />
       {sale.lines.map((l) => (
@@ -96,40 +102,18 @@ function Invoice({ sale }: { sale: Sale }) {
 }
 
 type Props = {
+  shift: Shift
   items: Item[]; waiting: number; status: string; refresh: () => void
   print: (node: React.ReactNode) => void; printLabels: (labels: Label[]) => void
 }
 
-export default function Cashier({ items, waiting, status, refresh, print, printLabels }: Props) {
+export default function Cashier({ shift, items, waiting, status, refresh, print, printLabels }: Props) {
   const [cart, setCart] = useState<Line[]>([])
   const [code, setCode] = useState('')
   const [message, setMessage] = useState('')
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [invoice, setInvoice] = useState<Sale | null>(null)
-  const [number, setNumber] = useState('')
-  const [reason, setReason] = useState('')
-  const [sold, setSold] = useState<Sold[]>([])
-
-  async function findInvoice() {
-    const found = await supabase.from('sales').select('id, invoice_no').eq('invoice_no', latin(number).trim().toUpperCase())
-      .is('voided_at', null).maybeSingle()
-    if (found.error || !found.data) { setSold([]); return setMessage(found.error ? 'المرتجع محتاج إنترنت' : 'مفيش فاتورة بالرقم ده') }
-    const lines = await supabase.from('sale_lines').select('product_id, size, qty, products(model, color)').eq('sale_id', found.data.id)
-    if (lines.error) return setMessage(lines.error.message)
-    setMessage('')
-    setSold(lines.data.map((l: any) => ({ product_id: l.product_id, size: l.size, qty: l.qty, name: `${l.products.model} - ${l.products.color}` })))
-  }
-
-  async function giveBack(line: Sold, defect: boolean) {
-    const { data, error } = await supabase.rpc('record_return', { p_invoice: latin(number), p_product: line.product_id,
-      p_size: line.size, p_qty: 1, p_reason: reason, p_defect: defect })
-    if (error) return setMessage(error.message)
-    setMessage(`تم المرتجع، رجّع للعميل ${data / 100} جنيه`)
-    setSold([])
-    setReason('')
-    refresh()
-  }
 
   function add(item: Item) {
     const line = cart.find((l) => l.key === item.key)
@@ -157,8 +141,10 @@ export default function Cashier({ items, waiting, status, refresh, print, printL
       id, tenant_id, created_at: now_.toISOString(), total, lines: cart,
       invoice_no: `${String(now_.getFullYear()).slice(2)}${two(now_.getMonth() + 1)}${two(now_.getDate())}-${id.slice(0, 4).toUpperCase()}`,
       customer: mobile ? { name: name.trim(), phone: mobile } : undefined,
+      shift_id: shift.id, cashier_code: shift.employee_code,
     }
     write('queue', [...queue(), sale])
+    countSale(shift.id, total)
     setInvoice(sale)
     setCart([])
     setName('')
@@ -171,13 +157,23 @@ export default function Cashier({ items, waiting, status, refresh, print, printL
   const total = cart.reduce((n, l) => n + l.price * l.count, 0)
   const digits = latin(code)
   const found = items.filter((i) => i.qty > 0 && digits !== '' && i.code === Number(digits))
+
+  // الباركود = كود الصنف (٥ أرقام) + المقاس (رقمين)، فالقطعة بتنزل في الفاتورة على طول
+  function type(value: string) {
+    const full = latin(value)
+    if (!/^\d{7}$/.test(full)) return setCode(value)
+    const item = items.find((i) => i.code === Number(full.slice(0, 5)) && i.size === full.slice(5))
+    setCode('')
+    if (!item || item.qty <= 0) return setMessage('مفيش بضاعة متاحة بالكود ده')
+    add(item)
+  }
+
   return (
     <div className="pos">
       <section>
-        <input autoFocus inputMode="numeric" maxLength={5} placeholder="كود الصنف" value={code}
-          onChange={(e) => setCode(e.target.value.trim())}
-          onFocus={(e) => e.target.select()} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.select()} />
-        {code !== '' && !found.length && <p>مفيش بضاعة متاحة بالكود ده</p>}
+        <input autoFocus inputMode="numeric" maxLength={7} placeholder="اعمل سكان أو اكتب كود القطعة" value={code}
+          onChange={(e) => type(e.target.value.trim())} />
+        {code.length >= 5 && !found.length && <p>مفيش بضاعة متاحة بالكود ده</p>}
         {found.length > 0 && (
           <h2>{found[0].name}، {priceOf(found[0]) / 100} جنيه
             {discount(found[0]) > 0 && ` (بعد خصم ${discount(found[0])}% من ${found[0].price / 100})`}</h2>
@@ -196,17 +192,6 @@ export default function Cashier({ items, waiting, status, refresh, print, printL
             ))}
           </div>
         )}
-        <h2>مرتجع</h2>
-        <input placeholder="رقم الفاتورة" value={number} onChange={(e) => setNumber(e.target.value)} />
-        <button onClick={findInvoice}>بحث</button>
-        {sold.length > 0 && <input placeholder="سبب الاسترجاع" value={reason} onChange={(e) => setReason(e.target.value)} />}
-        {sold.map((l) => (
-          <p key={l.product_id + l.size}>
-            {l.name}، مقاس {l.size} (اتباع {l.qty}){' '}
-            <button onClick={() => giveBack(l, false)}>رجّع قطعة</button>{' '}
-            <button onClick={() => giveBack(l, true)}>عيب صناعة</button>
-          </p>
-        ))}
       </section>
       <aside>
         <h2>الفاتورة</h2>

@@ -2,23 +2,30 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import JsBarcode from 'jsbarcode'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import Cashier, { available, queue, sync } from './Cashier'
+import { available, queue, sync } from './Cashier'
 import Gate from './Gate'
-import { supabase, type Item, type Label } from './lib'
+import { pieceCode, supabase, type Item, type Label } from './lib'
 import Customers from './screens/Customers'
 import Decisions from './screens/Decisions'
+import Employees from './screens/Employees'
 import Inventory from './screens/Inventory'
 import Marketing from './screens/Marketing'
+import Reports from './screens/Reports'
+import Returns from './screens/Returns'
+import Sales from './screens/Sales'
 import Suppliers from './screens/Suppliers'
 import Updates from './Updates'
 
 const pages = [
-  { id: 'cashier', name: 'الكاشير', icon: '🧾' },
+  { id: 'sales', name: 'المبيعات', icon: '🧾' },
+  { id: 'returns', name: 'المرتجعات', icon: '↩️', locked: true },
   { id: 'inventory', name: 'المخزون', icon: '📦' },
-  { id: 'suppliers', name: 'الموردين', icon: '🚚', locked: true },
+  { id: 'suppliers', name: 'الموردين', icon: '🚚' },
+  { id: 'reports', name: 'التقارير', icon: '📊', locked: true },
+  { id: 'decisions', name: 'القرارات', icon: '💡', locked: true },
+  { id: 'employees', name: 'الموظفين', icon: '🪪', locked: true },
   { id: 'customers', name: 'العملاء', icon: '👥', locked: true },
   { id: 'marketing', name: 'التسويق', icon: '📣', locked: true },
-  { id: 'decisions', name: 'القرارات', icon: '💡', locked: true },
 ] as const
 
 type Page = (typeof pages)[number]['id']
@@ -26,9 +33,9 @@ type Page = (typeof pages)[number]['id']
 // قفل تلقائي لو الجهاز اتساب
 const IDLE = 5 * 60 * 1000
 
-function Barcode({ code }: { code: number }) {
+function Barcode({ code }: { code: string }) {
   const ref = useCallback((node: SVGSVGElement | null) => {
-    if (node) JsBarcode(node, String(code), { format: 'CODE128', height: 40, width: 2, fontSize: 14, margin: 4 })
+    if (node) JsBarcode(node, code, { format: 'CODE128', height: 40, width: 2, fontSize: 14, margin: 4 })
   }, [code])
   return <svg ref={ref} />
 }
@@ -38,7 +45,7 @@ export default function App() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [message, setMessage] = useState('')
-  const [page, setPage] = useState<Page>('cashier')
+  const [page, setPage] = useState<Page>('sales')
   const [manager, setManager] = useState<SupabaseClient | null>(null)
   const [asking, setAsking] = useState(false)
   const [items, setItems] = useState<Item[]>(available)
@@ -102,7 +109,7 @@ export default function App() {
       {labels.flatMap((l) => Array.from({ length: l.count }, (_, i) => (
         <div key={`${l.code}-${l.size}-${i}`} className="label">
           <div>{l.name}، مقاس {l.size}</div>
-          <Barcode code={l.code} />
+          <Barcode code={pieceCode(l.code, l.size)} />
           <div>{l.price / 100} جنيه</div>
         </div>
       )))}
@@ -130,8 +137,8 @@ export default function App() {
     )
 
   function go(id: Page, locked: boolean) {
-    // الرجوع للكاشير بيقفل قسم المدير
-    if (id === 'cashier') lock()
+    // الرجوع للمبيعات بيقفل قسم المدير
+    if (id === 'sales') lock()
     else setAsking(locked && !manager)
     setPage(id)
   }
@@ -159,12 +166,15 @@ export default function App() {
             setAsking(false)
             c.rpc('record_login', { p_platform: 'windows', p_device: 'دخول بكود المدير' }).then(() => {})
           }} />}
-          <div hidden={page !== 'cashier' || asking}>
-            <Cashier items={items} waiting={waiting} status={status} refresh={refresh}
+          <div hidden={page !== 'sales' || asking}>
+            <Sales items={items} waiting={waiting} status={status} refresh={refresh}
               print={setPrinting} printLabels={printLabels} />
           </div>
+          {manager && page === 'returns' && <Returns client={manager} refresh={refresh} />}
           {!asking && page === 'inventory' && <Inventory items={items} manager={manager} refresh={refresh} printLabels={printLabels} />}
-          {manager && page === 'suppliers' && <Suppliers client={manager} />}
+          {!asking && page === 'suppliers' && <Suppliers client={manager ?? supabase} />}
+          {manager && page === 'reports' && <Reports client={manager} />}
+          {manager && page === 'employees' && <Employees client={manager} />}
           {manager && page === 'customers' && <Customers client={manager} />}
           {manager && page === 'marketing' && <Marketing client={manager} onChange={refresh} />}
           {manager && page === 'decisions' && <Decisions client={manager} onChange={refresh} />}

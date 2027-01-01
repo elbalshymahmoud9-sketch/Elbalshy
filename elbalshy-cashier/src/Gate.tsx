@@ -14,7 +14,7 @@ export default function Gate({ onOpen }: { onOpen: (client: SupabaseClient) => v
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (!exists && !/^\d{6,12}$/.test(latin(code))) return setMessage('الكود من ٦ لـ ١٢ رقم')
+    if (!exists && !/^\d{5,12}$/.test(latin(code))) return setMessage('الكود ٥ أرقام أو أكتر')
     if (!exists && latin(code) !== latin(again)) return setMessage('الكودين مش زي بعض')
     setBusy(true)
     setMessage('')

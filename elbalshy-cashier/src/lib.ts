@@ -22,6 +22,8 @@ export async function all(client: SupabaseClient, table: string, order: string[]
 
 export type Item = { key: string; productId: string; size: string; name: string; category: string; price: number; qty: number; code: number }
 export type Label = { name: string; size: string; code: number; price: number; count: number }
+// الكود اللي على القطعة: كود الصنف وبعده المقاس
+export const pieceCode = (code: number, size: string) => `${code}${size}`
 
 export async function loadStock(client: SupabaseClient): Promise<Item[]> {
   const [products, receipts, received, sales, sold, returned] = await Promise.all([
